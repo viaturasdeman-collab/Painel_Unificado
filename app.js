@@ -1,4 +1,4 @@
-// ══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════
 const OS_APPS_SCRIPT_URL       = 'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec';
@@ -275,16 +275,32 @@ function formatarMesAno(ym){ if(!ym) return ''; const p = ym.split('-'); return 
 
 let currentUser = ''; let currentPerfil = 'view'; let currentLogin = ''; let currentPermissoes = {}; let primeiraSenhaUsada = ''; let currentToken = '';
 // ─── Sessão: "manter conectado" (localStorage) ou só enquanto o app está aberto (sessionStorage) ───
-const AUTH_KEYS = ['deman_auth','deman_token','deman_user_login','deman_user_nome','deman_user_perfil','deman_user_permissoes'];
+const AUTH_KEYS = ['deman_auth','deman_token','deman_user_login','deman_user_nome','deman_user_perfil','deman_user_permissoes','deman_expira_em'];
+const SESSAO_COMUM_MS = 12 * 60 * 60 * 1000;         // computador: pede login a cada 12 horas
+const SESSAO_LONGA_MS = 365 * 24 * 60 * 60 * 1000;   // celular com "manter conectado": até clicar em Sair
 function authGet(k){ try{ return sessionStorage.getItem(k) || localStorage.getItem(k); }catch(e){ return null; } }
 function authLimpar(){ AUTH_KEYS.forEach(k => { try{ sessionStorage.removeItem(k); }catch(e){} try{ localStorage.removeItem(k); }catch(e){} }); }
-function authSalvar(dados, manter){
+function authSalvar(dados, longa){
   authLimpar();
-  const store = manter ? localStorage : sessionStorage;
-  try{ Object.keys(dados).forEach(k => store.setItem(k, dados[k])); }catch(e){}
+  const todos = Object.assign({}, dados, { deman_expira_em: String(Date.now() + (longa ? SESSAO_LONGA_MS : SESSAO_COMUM_MS)) });
+  try{ Object.keys(todos).forEach(k => localStorage.setItem(k, todos[k])); }catch(e){}
+}
+// Celular/tablet (tela de toque) pode "manter conectado"; computador sempre tem sessão de 12 horas.
+function ehDispositivoMovel(){
+  try{
+    if(window.matchMedia && matchMedia('(pointer: coarse)').matches) return true;
+    if(/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '')) return true;
+    if(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;   // iPad
+  }catch(e){}
+  return false;
 }
 function authEhPersistente(){ try{ return localStorage.getItem('deman_auth') === 'ok'; }catch(e){ return false; } }
-function isLoggedIn(){ return authGet('deman_auth') === 'ok' && !!authGet('deman_token'); }
+function isLoggedIn(){
+  if(authGet('deman_auth') !== 'ok' || !authGet('deman_token')) return false;
+  const ate = Number(authGet('deman_expira_em') || 0);        // sessões antigas não têm validade local (o servidor decide)
+  if(ate > 0 && Date.now() >= ate){ authLimpar(); window._sessaoExpiradaNoBoot = true; return false; }
+  return true;
+}
 function temPermissao(p){
   if(currentLogin === ROOT_LOGIN) return true;
   if(currentPermissoes[p] === true) return true;
@@ -363,7 +379,7 @@ async function handleLogin(){
   if(_warmupPromise){ try{ await _warmupPromise; }catch(e){} }
   clearTimeout(t1); clearTimeout(t2);
   btn.textContent = 'Entrando…';
-  const manterConectado = !!($('loginKeep') && $('loginKeep').checked);
+  const manterConectado = ehDispositivoMovel() && !!($('loginKeep') && $('loginKeep').checked);
   const r = await apiOS('autenticar', { login:u, senha:p, manter: manterConectado }, { semRetry:true, timeout:55000 });
   clearTimeout(t3); clearTimeout(t4);
   btn.disabled = false; btn.textContent = 'Entrar';
@@ -2930,7 +2946,8 @@ async function atualizarPerfilSessao(){
     const mudou = novo.deman_user_nome !== currentUser || novo.deman_user_perfil !== currentPerfil ||
                   novo.deman_user_permissoes !== JSON.stringify(currentPermissoes || {});
     if(!mudou) return;
-    Object.keys(novo).forEach(k => { try{ localStorage.setItem(k, novo[k]); }catch(e){} });
+    const store = sessionStorage.getItem('deman_auth') ? sessionStorage : localStorage;
+    Object.keys(novo).forEach(k => { try{ store.setItem(k, novo[k]); }catch(e){} });
     location.reload();
   }catch(e){}
 }
@@ -3542,11 +3559,26 @@ if(isLoggedIn()){
   currentPerfil = authGet('deman_user_perfil') || 'view';
   try{ currentPermissoes = JSON.parse(authGet('deman_user_permissoes') || '{}'); }catch(e){ currentPermissoes = {}; }
   startApp();
-  if(authEhPersistente()) atualizarPerfilSessao();
-} else { showLogin(); }
+  atualizarPerfilSessao();
+} else {
+  showLogin();
+  if(window._sessaoExpiradaNoBoot){
+    const e = $('loginError');
+    if(e){ e.textContent = 'Sua sessão terminou. Entre novamente.'; e.style.display = 'block'; }
+  }
+}
 bindPasswordToggles();
 (function(){
-  const k = $('loginKeep'); if(!k) return;
-  const celular = (window.matchMedia && (matchMedia('(pointer: coarse)').matches || matchMedia('(display-mode: standalone)').matches)) || window.navigator.standalone === true;
-  k.checked = !!celular;   // no celular já vem marcado; no computador, desmarcado
+  const k = $('loginKeep'), wrap = $('loginKeepWrap'), hint = $('loginKeepHint');
+  if(!k) return;
+  const movel = ehDispositivoMovel();
+  if(movel){ k.checked = true; }                                     // celular: já vem marcado
+  else { k.checked = false; if(wrap) wrap.style.display = 'none'; } // computador: sem a opção
+  const atualizarHint = () => {
+    if(!hint) return;
+    hint.textContent = !movel ? 'A sessão dura 12 horas; depois é preciso entrar novamente.'
+                     : (k.checked ? 'Você continua conectado até clicar em Sair.' : 'A sessão dura 12 horas.');
+  };
+  k.addEventListener('change', atualizarHint);
+  atualizarHint();
 })();
