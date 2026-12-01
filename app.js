@@ -1,14 +1,37 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════
-const OS_APPS_SCRIPT_URL       = 'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec';
-const VIATURAS_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec';
-const MANUT_APPS_SCRIPT_URL    = 'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec';
-const PREVENTIVA_APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec';
+// ─── Ambientes ───────────────────────────────────────────────────────────────
+// producao = sistema real. teste = cópia para experimentos: preencha as 4 URLs de "teste" com as
+// implantações de TESTE (veja o README). Para trocar, abra o site com ?ambiente=teste ou ?ambiente=producao.
+const AMBIENTES = {
+  producao: {
+    os:         'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec',
+    viaturas:   'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec',
+    manut:      'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec',
+    preventiva: 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec'
+  },
+  teste: { os: '', viaturas: '', manut: '', preventiva: '' }
+};
+const AMBIENTE = (function(){
+  let amb = 'producao';
+  try{
+    const p = new URLSearchParams(location.search).get('ambiente');
+    if(p === 'teste' || p === 'producao') localStorage.setItem('deman_ambiente', p);
+    amb = localStorage.getItem('deman_ambiente') || 'producao';
+  }catch(e){}
+  const T = AMBIENTES.teste;
+  if(amb === 'teste' && !(T.os && T.viaturas && T.manut && T.preventiva)) amb = 'producao';   // teste ainda não configurado
+  return amb;
+})();
+const OS_APPS_SCRIPT_URL         = AMBIENTES[AMBIENTE].os;
+const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
+const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
+const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
+const APP_VERSAO = '7.8';   // mantenha igual à VERSAO do sw.js
 const STORAGE_KEY_OS    = 'deman_data_os_v1';
 const STORAGE_KEY_VIAT  = 'deman_cache_viaturas_v1';
 const POLLING_INTERVAL  = 180000;
-const SENHA_PADRAO      = 'deman@2026';
 const ROOT_LOGIN        = 'deman';
 const WHATSAPP_DESTINO  = '';
 
@@ -275,14 +298,14 @@ function formatarMesAno(ym){ if(!ym) return ''; const p = ym.split('-'); return 
 
 let currentUser = ''; let currentPerfil = 'view'; let currentLogin = ''; let currentPermissoes = {}; let primeiraSenhaUsada = ''; let currentToken = '';
 // ─── Sessão: "manter conectado" (localStorage) ou só enquanto o app está aberto (sessionStorage) ───
-const AUTH_KEYS = ['deman_auth','deman_token','deman_user_login','deman_user_nome','deman_user_perfil','deman_user_permissoes','deman_expira_em'];
+const AUTH_KEYS = ['deman_auth','deman_token','deman_user_login','deman_user_nome','deman_user_perfil','deman_user_permissoes','deman_expira_em','deman_amb_sessao'];
 const SESSAO_COMUM_MS = 12 * 60 * 60 * 1000;         // computador: pede login a cada 12 horas
 const SESSAO_LONGA_MS = 365 * 24 * 60 * 60 * 1000;   // celular com "manter conectado": até clicar em Sair
 function authGet(k){ try{ return sessionStorage.getItem(k) || localStorage.getItem(k); }catch(e){ return null; } }
 function authLimpar(){ AUTH_KEYS.forEach(k => { try{ sessionStorage.removeItem(k); }catch(e){} try{ localStorage.removeItem(k); }catch(e){} }); }
 function authSalvar(dados, longa){
   authLimpar();
-  const todos = Object.assign({}, dados, { deman_expira_em: String(Date.now() + (longa ? SESSAO_LONGA_MS : SESSAO_COMUM_MS)) });
+  const todos = Object.assign({}, dados, { deman_expira_em: String(Date.now() + (longa ? SESSAO_LONGA_MS : SESSAO_COMUM_MS)), deman_amb_sessao: AMBIENTE });
   try{ Object.keys(todos).forEach(k => localStorage.setItem(k, todos[k])); }catch(e){}
 }
 // Celular/tablet (tela de toque) pode "manter conectado"; computador sempre tem sessão de 12 horas.
@@ -297,6 +320,8 @@ function ehDispositivoMovel(){
 function authEhPersistente(){ try{ return localStorage.getItem('deman_auth') === 'ok'; }catch(e){ return false; } }
 function isLoggedIn(){
   if(authGet('deman_auth') !== 'ok' || !authGet('deman_token')) return false;
+  const ambSessao = authGet('deman_amb_sessao');
+  if(ambSessao && ambSessao !== AMBIENTE){ authLimpar(); try{ localStorage.removeItem(STORAGE_KEY_OS); sessionStorage.clear(); }catch(e){} return false; }
   const ate = Number(authGet('deman_expira_em') || 0);        // sessões antigas não têm validade local (o servidor decide)
   if(ate > 0 && Date.now() >= ate){ authLimpar(); window._sessaoExpiradaNoBoot = true; return false; }
   return true;
@@ -361,6 +386,26 @@ async function apiCall(url, action, payload, opts){
 const apiOS       = (a,p,o) => apiCall(OS_APPS_SCRIPT_URL, a, p, o);
 const apiViaturas = (a,p,o) => apiCall(VIATURAS_APPS_SCRIPT_URL, a, p, o);
 const apiManut    = (a,p,o) => apiCall(MANUT_APPS_SCRIPT_URL, a, p, o);
+
+// Erros do site (JavaScript) vão para a aba "erros" da planilha de OS, para facilitar o diagnóstico de campo.
+(function(){
+  const enviados = new Set(); let total = 0;
+  function reportar(msg, onde){
+    try{
+      const texto = String(msg || 'erro'); 
+      if(/ResizeObserver loop|^Script error\.?$/i.test(texto)) return;     // ruídos conhecidos do navegador
+      if(!currentToken || total >= 8) return;                              // só logado; no máximo 8 por abertura
+      const chave = texto.slice(0, 120); if(enviados.has(chave)) return;
+      enviados.add(chave); total++;
+      apiCall(OS_APPS_SCRIPT_URL, 'registrarErroCliente', {
+        mensagem: texto.slice(0, 300), onde: String(onde || '').slice(0, 200),
+        versao: APP_VERSAO, pagina: (typeof activeView !== 'undefined' ? activeView : ''), ambiente: AMBIENTE
+      }, { semRetry: true, timeout: 15000 }).catch(() => {});
+    }catch(e){}
+  }
+  window.addEventListener('error', e => reportar(e.message, (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || '')));
+  window.addEventListener('unhandledrejection', e => reportar('Promise: ' + ((e.reason && (e.reason.message || e.reason)) || 'rejeitada'), ''));
+})();
 const apiPrev     = (a,p) => apiCall(PREVENTIVA_APPS_SCRIPT_URL, a, p);
 
 function showLogin(){ $('loginOverlay').style.display = 'flex'; $('loginUser').focus(); }
@@ -418,7 +463,6 @@ async function salvarNovaSenha(){
   const err = $('cp-error'); const btn = $('cp-save');
   err.style.display = 'none'; err.textContent = '';
   if(nova.length < 6){ err.textContent = 'A senha deve ter pelo menos 6 caracteres.'; err.style.display='block'; return; }
-  if(nova === SENHA_PADRAO){ err.textContent = 'A nova senha não pode ser a padrão.'; err.style.display='block'; return; }
   if(nova !== conf){ err.textContent = 'As senhas não coincidem.'; err.style.display='block'; return; }
   btn.disabled = true; btn.textContent = 'Salvando…';
   const r = await apiCall(OS_APPS_SCRIPT_URL, 'trocarSenha', { login: currentLogin, senhaAtual: primeiraSenhaUsada, senhaNova: nova });
@@ -501,31 +545,49 @@ async function salvarUserModal(){
     if(!user){ err.textContent = 'Informe o usuário.'; err.style.display='block'; btn.disabled=false; btn.textContent='Salvar'; return; }
     if(!/^[a-z0-9._-]{3,}$/.test(user)){ err.textContent = 'Usuário inválido (mín. 3 caracteres).'; err.style.display='block'; btn.disabled=false; btn.textContent='Salvar'; return; }
     if(!senhaRoot){ err.textContent = 'Informe a senha do administrador.'; err.style.display='block'; btn.disabled=false; btn.textContent='Salvar'; return; }
-    r = await apiOS('criarUsuario', { novoUsuario:user, novoNome:nome, perfil, permissoes, senhaRoot });
+    r = await apiOS('criarUsuario', { novoUsuario:user, novoNome:nome, perfil, permissoes, senhaAdmin: senhaRoot });
   } else {
     r = await apiOS('atualizarUsuario', { usuarioAlvo: editUserLogin, perfil, permissoes });
   }
   btn.disabled = false; btn.textContent = 'Salvar';
   if(!r.ok){ err.textContent = r.error || 'Não foi possível salvar.'; err.style.display = 'block'; return; }
+  const loginCriado = ($('um-user').value || '').trim().toLowerCase();
+  const eraCriacao = (modoUserModal === 'create');
   fecharUserModal();
+  if(eraCriacao && r.senhaInicial) mostrarSenhaInicial(loginCriado, r.senhaInicial, 'criada');
   await carregarUsuarios();
+}
+
+// Mostra a senha aleatória UMA vez (não fica guardada em lugar nenhum além do hash no servidor).
+function mostrarSenhaInicial(login, senha, tipo){
+  $('si-tipo').textContent = tipo || 'criada';
+  $('si-login').textContent = login; $('si-senha').textContent = senha;
+  const btn = $('si-copiar'); btn.textContent = '📋 Copiar usuário e senha';
+  btn.onclick = async () => {
+    const texto = 'Usuário: ' + login + '\nSenha: ' + senha + '\n(no primeiro acesso, crie uma senha própria)';
+    try{ await navigator.clipboard.writeText(texto); btn.textContent = '✔ Copiado'; }
+    catch(e){ btn.textContent = 'Selecione e copie manualmente'; }
+  };
+  $('si-fechar').onclick = () => { $('si-senha').textContent = ''; $('senhaInicialModal').style.display = 'none'; };
+  $('senhaInicialModal').style.display = 'flex';
 }
 async function resetarSenhaUsuario(){
   if(!editUserLogin) return;
-  if(!confirm('Resetar a senha de "'+editUserLogin+'" para a padrão?')) return;
+  if(!confirm('Gerar uma NOVA senha aleatória para "'+editUserLogin+'"?\nA senha atual deixa de valer e a nova será mostrada uma única vez.')) return;
+  const loginReset = editUserLogin;
   const btn = $('um-reset');
   btn.disabled = true; btn.textContent = 'Resetando…';
-  const r = await apiOS('resetarSenha', { usuarioAlvo: editUserLogin });
+  const r = await apiOS('resetarSenha', { usuarioAlvo: loginReset });
   btn.disabled = false; btn.textContent = 'Resetar senha';
   if(!r.ok){ alert('Erro: ' + r.error); return; }
-  alert('Senha resetada com sucesso.');
   fecharUserModal();
+  if(r.senhaInicial) mostrarSenhaInicial(loginReset, r.senhaInicial, 'resetada');
   await carregarUsuarios();
 }
 
 let activeView = 'home';
-const VIEW_TITLES = { home:'Início', os:'Status das OS-BAMEX', viaturas:'Painel de Viaturas por Local', preventiva:'Manutenção Preventiva', manutencao:'Painel de Movimentação', usuarios:'Gerenciamento de Usuários' };
-const VIEW_PERMS = { home: null, os: 'ver_os', viaturas: 'ver_viaturas', preventiva: 'ver_preventiva', manutencao: 'ver_manutencao', usuarios: 'admin_usuarios' };
+const VIEW_TITLES = { home:'Início', os:'Status das OS-BAMEX', viaturas:'Painel de Viaturas por Local', preventiva:'Manutenção Preventiva', manutencao:'Painel de Movimentação', usuarios:'Gerenciamento de Usuários', auditoria:'Auditoria e Registros' };
+const VIEW_PERMS = { home: null, os: 'ver_os', viaturas: 'ver_viaturas', preventiva: 'ver_preventiva', manutencao: 'ver_manutencao', usuarios: 'admin_usuarios', auditoria: 'admin_usuarios' };
 const isMobile = () => window.matchMedia('(max-width:900px)').matches;
 function podeVerUsuarios(){ return temPermissao('admin_usuarios') || temPermissao('usuarios_criar') || temPermissao('usuarios_editar') || temPermissao('usuarios_resetar'); }
 
@@ -548,6 +610,7 @@ function showView(name){
   }
   if(name === 'manutencao'){ if(MANUT_EVENTOS.length) renderManut(); showManutTab(activeManutTab || 'registros'); }
   if(name === 'usuarios') carregarUsuarios();
+  if(name === 'auditoria') carregarAuditoria();
 }
 function aplicarPermissoesUI(){
   document.querySelectorAll('.sidebar-link[data-perm]').forEach(b => { b.style.display = temPermissao(b.dataset.perm) ? '' : 'none'; });
@@ -2527,6 +2590,8 @@ function prevRepRenderKpis(lista){
   const emDia = lista.filter(v => v.statusOleo === 'verde').length;
   const semDados = lista.filter(v => v.statusOleo === 'vazio').length;
   const semPrevisao = lista.filter(v => !calcularPrevisaoTroca(v)).length;
+  const garVencida = lista.filter(v => prevRepGarantiaStatus(v) === 'vencida').length;
+  const dataVencida = lista.filter(v => { const d = prevRepDiasParaVencer(v); return d !== null && d < 0; }).length;
   $('prevReportKpis').innerHTML = `
     <div class="report-kpi kpi-total"><div class="kpi-label">Total</div><div class="kpi-value">${total}</div></div>
     <div class="report-kpi kpi-pend"><div class="kpi-label">🔴 Atrasadas</div><div class="kpi-value" style="color:var(--vermelho);">${atrasadas}</div></div>
@@ -2534,6 +2599,8 @@ function prevRepRenderKpis(lista){
     <div class="report-kpi kpi-final"><div class="kpi-label">🟢 Em dia</div><div class="kpi-value" style="color:var(--verde);">${emDia}</div></div>
     <div class="report-kpi kpi-aprov"><div class="kpi-label">— Sem dados</div><div class="kpi-value" style="color:var(--text-faint);">${semDados}</div></div>
     <div class="report-kpi kpi-dist"><div class="kpi-label">Sem previsão</div><div class="kpi-value">${semPrevisao}</div></div>
+    <div class="report-kpi kpi-pend"><div class="kpi-label">📅 Vencidas por data</div><div class="kpi-value" style="color:var(--vermelho);">${dataVencida}</div></div>
+    <div class="report-kpi kpi-pend"><div class="kpi-label">⚠ Garantia vencida</div><div class="kpi-value" style="color:var(--vermelho);">${garVencida}</div></div>
   `;
 }
 function prevRepRenderTabela(){
@@ -2681,11 +2748,88 @@ function renderUsuarios(){
   });
   document.querySelectorAll('#view-usuarios [data-action="resetar"]').forEach(b => {
     b.addEventListener('click', async () => {
-      const user = b.dataset.user; if(!confirm(`Resetar a senha de "${user}" para a padrão?`)) return;
+      const user = b.dataset.user; if(!confirm(`Gerar uma NOVA senha aleatória para "${user}"?\nA senha atual deixa de valer e a nova será mostrada uma única vez.`)) return;
       const r = await apiOS('resetarSenha', { usuarioAlvo:user });
-      if(!r.ok){ alert('Erro: ' + r.error); return; } alert('Senha resetada.'); await carregarUsuarios();
+      if(!r.ok){ alert('Erro: ' + r.error); return; }
+      if(r.senhaInicial) mostrarSenhaInicial(user, r.senhaInicial, 'resetada');
+      await carregarUsuarios();
     });
   });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// AUDITORIA (somente administradores)
+// ═══════════════════════════════════════════════════════════════════════════
+const AUDITORIA_FONTES = [
+  { id:'os',          rotulo:'OS-BAMEX · alterações',      url:() => OS_APPS_SCRIPT_URL },
+  { id:'usuarios',    rotulo:'Contas · criação e senhas',  url:() => OS_APPS_SCRIPT_URL },
+  { id:'viaturas',    rotulo:'Viaturas · locais e baixas', url:() => VIATURAS_APPS_SCRIPT_URL },
+  { id:'manutencao',  rotulo:'Movimentação · processos',   url:() => MANUT_APPS_SCRIPT_URL },
+  { id:'km',          rotulo:'Preventiva · KM e trocas',   url:() => OS_APPS_SCRIPT_URL },
+  { id:'erros-os',    fonte:'erros', rotulo:'Erros · OS e site',    url:() => OS_APPS_SCRIPT_URL },
+  { id:'erros-viat',  fonte:'erros', rotulo:'Erros · Viaturas',     url:() => VIATURAS_APPS_SCRIPT_URL },
+  { id:'erros-manut', fonte:'erros', rotulo:'Erros · Movimentação', url:() => MANUT_APPS_SCRIPT_URL },
+  { id:'erros-prev',  fonte:'erros', rotulo:'Erros · Preventiva',   url:() => PREVENTIVA_APPS_SCRIPT_URL }
+];
+let AUDITORIA_DADOS = { cabecalho: [], linhas: [], total: 0 };
+async function carregarAuditoria(){
+  const sel = $('audFonte');
+  if(!sel.options.length){
+    sel.innerHTML = AUDITORIA_FONTES.map(f => `<option value="${escapeAttr(f.id)}">${escapeHtml(f.rotulo)}</option>`).join('');
+  }
+  const f = AUDITORIA_FONTES.find(x => x.id === sel.value) || AUDITORIA_FONTES[0];
+  const st = $('audStatus'); st.textContent = 'Carregando…';
+  $('audTabela').innerHTML = '';
+  const r = await apiCall(f.url(), 'auditoria', { fonte: f.fonte || f.id, limite: 300 }, { semRetry: true, timeout: 55000 });
+  if(!r || !r.ok){ st.textContent = 'Falha: ' + ((r && r.error) || 'desconhecido'); return; }
+  AUDITORIA_DADOS = { cabecalho: r.cabecalho || [], linhas: r.linhas || [], total: r.total || 0 };
+  st.textContent = 'Atualizado em ' + new Date().toLocaleTimeString('pt-BR') + ' · ' + AUDITORIA_DADOS.total + ' registro(s) no total';
+  renderAuditoria();
+}
+function renderAuditoria(){
+  const q = normalizeStr($('audBusca').value);
+  const { cabecalho, linhas } = AUDITORIA_DADOS;
+  const filtradas = q ? linhas.filter(l => normalizeStr(l.join(' ')).includes(q)) : linhas;
+  if(!cabecalho.length){ $('audTabela').innerHTML = '<tbody><tr><td class="audit-vazio">Sem registros nesta fonte.</td></tr></tbody>'; return; }
+  const th = cabecalho.map(h => `<th>${escapeHtml(h)}</th>`).join('');
+  const corpo = filtradas.length
+    ? filtradas.map(l => '<tr>' + l.map(c => `<td>${escapeHtml(c)}</td>`).join('') + '</tr>').join('')
+    : `<tr><td class="audit-vazio" colspan="${cabecalho.length}">Nenhuma linha corresponde ao filtro.</td></tr>`;
+  $('audTabela').innerHTML = `<thead><tr>${th}</tr></thead><tbody>${corpo}</tbody>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EXPORTAR CSV (abre direto no Excel: separador ";" e acentos corretos)
+// ═══════════════════════════════════════════════════════════════════════════
+function _csvCelula(v){
+  let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  if(/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-]?\d+([.,]\d+)?$/.test(s))) s = "'" + s;   // evita fórmulas no Excel
+  return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function baixarCsv(linhas, nomeArquivo){
+  const csv = '\uFEFF' + linhas.map(l => l.map(_csvCelula).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = nomeArquivo;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
+function _dataArquivo(){
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+// Exporta o que está na tela (respeita os filtros): todas as tabelas visíveis dentro de "container".
+function exportarTabelasCsv(container, titulo, prefixoArquivo){
+  const linhas = [['Relatório', titulo], ['Emitido em', new Date().toLocaleString('pt-BR')], []];
+  let achou = false;
+  container.querySelectorAll('table').forEach(tb => {
+    if(tb.offsetParent === null) return;
+    const rows = Array.from(tb.rows).filter(r => r.offsetParent !== null);
+    if(!rows.length) return;
+    rows.forEach(r => linhas.push(Array.from(r.cells).map(c => c.innerText)));
+    linhas.push([]); achou = true;
+  });
+  if(!achou){ alert('Não há dados para exportar.'); return; }
+  baixarCsv(linhas, prefixoArquivo + '_' + _dataArquivo() + '.csv');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -2696,7 +2840,7 @@ function iniciarPolling(){
   if(_pollHandle) clearInterval(_pollHandle);
   _pollHandle = setInterval(async () => {
     if(document.hidden) return;
-    const modalOpen = ['editModal','reportModal','manutReportModal','prevReportModal','actionModal','userModal','changePassModal','sucessoModal','multiProcessosModal','forcarConversaoModal'].some(id => { const el = $(id); return el && el.style.display === 'flex'; });
+    const modalOpen = ['editModal','reportModal','manutReportModal','prevReportModal','actionModal','userModal','senhaInicialModal','changePassModal','sucessoModal','multiProcessosModal','forcarConversaoModal'].some(id => { const el = $(id); return el && el.style.display === 'flex'; });
     const selFocused = document.activeElement && ['SELECT','INPUT','TEXTAREA'].includes(document.activeElement.tagName);
     if(modalOpen || selFocused) return;
     if(activeView === 'os' && temPermissao('ver_os')) await loadDataOS();
@@ -2746,6 +2890,12 @@ document.querySelectorAll('#sidebarSubPrev .sidebar-sublink').forEach(btn => {
 $('sidebarMovParent').addEventListener('click', () => { if(activeView !== 'manutencao'){ showView('manutencao'); setSidebarMovExpanded(true); } else { setSidebarMovExpanded(!sidebarMovExpanded); } });
 document.querySelectorAll('#sidebarSubMov .sidebar-sublink').forEach(btn => { btn.addEventListener('click', (e) => { e.stopPropagation(); showView('manutencao'); if(btn.dataset.manutTab === 'novo'){ limparFormManut(); } showManutTab(btn.dataset.manutTab); }); });
 $('logoutBtn').addEventListener('click', handleLogout);
+$('logoutAllBtn').addEventListener('click', async () => {
+  if(!confirm('Encerrar a sessão em TODOS os aparelhos (inclusive este)?')) return;
+  try{ await apiOS('encerrarSessoes', {}, { semRetry:true, timeout:15000 }); }catch(e){}
+  authLimpar(); try{ localStorage.removeItem(STORAGE_KEY_OS); sessionStorage.clear(); }catch(e){}
+  location.reload();
+});
 $('loginBtn').addEventListener('click', handleLogin);
 $('loginPass').addEventListener('keydown', e => { if(e.key==='Enter') handleLogin(); });
 $('loginUser').addEventListener('keydown', e => { if(e.key==='Enter') $('loginPass').focus(); });
@@ -2758,6 +2908,13 @@ $('um-perfil').addEventListener('change', () => aplicarDefaultsPorPerfil($('um-p
 $('userModal').addEventListener('click', e => { if(e.target.id === 'userModal') fecharUserModal(); });
 $('newUserBtn').addEventListener('click', () => { if(!temPermissao('usuarios_criar')){ alert('Sem permissão.'); return; } abrirUserModal('create'); });
 $('usersSearch').addEventListener('input', debounce(renderUsuarios, 180));
+$('audFonte').addEventListener('change', carregarAuditoria);
+$('audAtualizar').addEventListener('click', carregarAuditoria);
+$('audBusca').addEventListener('input', debounce(renderAuditoria, 180));
+$('audCsv').addEventListener('click', () => {
+  const f = AUDITORIA_FONTES.find(x => x.id === $('audFonte').value) || AUDITORIA_FONTES[0];
+  exportarTabelasCsv($('view-auditoria'), 'Auditoria · ' + f.rotulo, 'Auditoria_' + f.id);
+});
 $('usersClearFilterBtn').addEventListener('click', () => {
   $('usersSearch').value = '';
   renderUsuarios();
@@ -2823,6 +2980,7 @@ $('ed-save').addEventListener('click', async () => {
 });
 $('reportBtn').addEventListener('click', () => { if(!temPermissao('os_relatorio')){ alert('Sem permissão.'); return; } abrirRelatorioOS(); });
 $('reportPrint').addEventListener('click', () => imprimirComTitulo(_nomeRelatorioOS()));
+$('reportCsv').addEventListener('click', () => exportarTabelasCsv($('reportModal'), _nomeRelatorioOS(), 'Relatorio_OS'));
 $('reportClose').addEventListener('click', () => _fecharReportModal('reportModal'));
 $('reportModal').addEventListener('click', e => { if(e.target.id === 'reportModal') _fecharReportModal('reportModal'); });
 
@@ -2842,6 +3000,7 @@ $('prevClearFilterBtn').addEventListener('click', () => {
 });
 $('prevReportBtn').addEventListener('click', () => { if(!temPermissao('ver_preventiva')){ alert('Sem permissão.'); return; } abrirRelatorioPreventiva(); });
 $('prevReportPrint').addEventListener('click', () => imprimirComTitulo(_nomeRelatorioPreventiva()));
+$('prevReportCsv').addEventListener('click', () => exportarTabelasCsv($('prevReportModal'), _nomeRelatorioPreventiva(), 'Relatorio_Preventiva'));
 $('prevReportClose').addEventListener('click', () => _fecharReportModal('prevReportModal'));
 $('prevReportModal').addEventListener('click', e => { if(e.target.id === 'prevReportModal') _fecharReportModal('prevReportModal'); });
 
@@ -2905,6 +3064,7 @@ $('me-status').addEventListener('change', () => trocarCampoLocal('me-local-wrap'
 $('mf-status').addEventListener('change', () => montarCampoLocalFinal());
 $('manutReportBtn').addEventListener('click', () => { if(!temPermissao('ver_manutencao')){ alert('Sem permissão.'); return; } abrirRelatorioManut(); });
 $('manutReportPrint').addEventListener('click', () => imprimirComTitulo(_nomeRelatorioManut()));
+$('manutReportCsv').addEventListener('click', () => exportarTabelasCsv($('manutReportModal'), _nomeRelatorioManut(), 'Relatorio_Movimentacao'));
 $('manutReportClose').addEventListener('click', () => _fecharReportModal('manutReportModal'));
 $('manutReportModal').addEventListener('click', e => { if(e.target.id === 'manutReportModal') _fecharReportModal('manutReportModal'); });
 const selStatusManutRep = $('manutReportStatus');
@@ -3568,6 +3728,11 @@ if(isLoggedIn()){
   }
 }
 bindPasswordToggles();
+(function(){
+  const v = $('appVersao');
+  if(v) v.textContent = 'v' + APP_VERSAO + (AMBIENTE === 'teste' ? ' · TESTE' : '');
+  if(AMBIENTE === 'teste'){ const b = document.createElement('div'); b.id = 'ambienteTeste'; b.textContent = 'AMBIENTE DE TESTE'; document.body.appendChild(b); }
+})();
 (function(){
   const k = $('loginKeep'), wrap = $('loginKeepWrap'), hint = $('loginKeepHint');
   if(!k) return;
