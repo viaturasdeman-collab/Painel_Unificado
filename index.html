@@ -23,7 +23,7 @@
 <link rel="preload" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
-<link rel="stylesheet" href="style.css?v=7.7">
+<link rel="stylesheet" href="style.css?v=7.8">
 </head>
 <body>
 
@@ -82,9 +82,12 @@
         </div>
       </div>
       <button class="sidebar-link" data-view="usuarios" id="sidebarUsuariosBtn"><span class="icon">👥</span><span class="label">Usuários</span></button>
+      <button class="sidebar-link" data-view="auditoria" data-perm="admin_usuarios" id="sidebarAuditoriaBtn"><span class="icon">🧾</span><span class="label">Auditoria</span></button>
     </nav>
     <div class="sidebar-footer">
+      <button class="sidebar-link" id="logoutAllBtn" title="Encerra a sessão em todos os aparelhos"><span class="icon">⛔</span><span class="label">Sair de todos os aparelhos</span></button>
       <button class="sidebar-link" id="logoutBtn"><span class="icon">⏏</span><span class="label">Sair</span></button>
+      <div class="app-versao" id="appVersao"></div>
     </div>
   </aside>
 
@@ -436,6 +439,22 @@
       <div id="usersContent" class="users-grid"></div>
       <footer class="page-footer">Contas gravadas na planilha Google Sheets.</footer>
     </section>
+
+    <section class="view" id="view-auditoria">
+      <div class="users-toolbar">
+        <div class="users-toolbar-left">
+          <select id="audFonte"></select>
+          <input type="text" id="audBusca" placeholder="Filtrar linhas">
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button class="btn ghost" id="audCsv">⬇ Exportar CSV</button>
+          <button class="btn primary" id="audAtualizar">Atualizar</button>
+        </div>
+      </div>
+      <div class="update-indicator" id="audStatus">—</div>
+      <div class="audit-wrap"><table class="audit-table" id="audTabela"></table></div>
+      <footer class="page-footer">Mostra as 300 ocorrências mais recentes de cada registro. Somente administradores.</footer>
+    </section>
   </main>
 </div>
 
@@ -490,6 +509,21 @@
   </div>
 </div>
 
+<div id="senhaInicialModal" class="modal-overlay" style="display:none;">
+  <div class="modal-box" style="max-width:440px;">
+    <h2>🔑 Senha <span id="si-tipo">criada</span></h2>
+    <p class="help">Anote ou envie ao usuário <b>agora</b>: ela <b>não poderá ser vista de novo</b>. No primeiro acesso ele cria uma senha própria.</p>
+    <div class="ed-resumo">
+      <div>Usuário: <b id="si-login"></b></div>
+      <div style="margin-top:6px;">Senha: <b id="si-senha" style="font-family:monospace;font-size:18px;letter-spacing:1px;user-select:all;color:var(--amber);"></b></div>
+    </div>
+    <div class="ed-actions" style="margin-top:12px;">
+      <button type="button" class="btn primary" id="si-copiar">📋 Copiar usuário e senha</button>
+      <button type="button" class="btn" id="si-fechar">Fechar</button>
+    </div>
+  </div>
+</div>
+
 <div id="changePassModal" class="modal-overlay" style="display:none;">
   <div class="modal-box" style="max-width:440px;">
     <h2>🔐 Defina sua nova senha</h2>
@@ -522,16 +556,16 @@
 <div id="userModal" class="modal-overlay" style="display:none;">
   <div class="modal-box wide">
     <h2 id="userModalTitle">Criar nova conta</h2>
-    <p class="help" id="userModalHelp">Defina o login, o nome, o perfil e as permissões. A senha inicial é <b style="color:var(--amber);">deman@2026</b>.</p>
+    <p class="help" id="userModalHelp">Defina o login, o nome, o perfil e as permissões. Uma senha inicial <b>aleatória</b> será gerada e mostrada <b>uma única vez</b> ao salvar.</p>
     <div class="modal-grid">
       <label>Usuário (login)<input type="text" id="um-user" placeholder="ex: joao" autocapitalize="none"></label>
       <label>Nome de exibição<input type="text" id="um-nome" placeholder="ex: JOÃO SILVA"></label>
       <label>Perfil
         <select id="um-perfil"><option value="view">Visualização</option><option value="admin">Administrador</option></select>
       </label>
-      <label id="um-root-label">Senha do administrador
+      <label id="um-root-label">Sua senha (para confirmar a criação)
         <div class="pass-wrap">
-          <input type="text" id="um-root-pass" placeholder="Senha ROOT" class="pw-field" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other">
+          <input type="text" id="um-root-pass" placeholder="Sua senha" class="pw-field" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" data-lpignore="true" data-1p-ignore data-form-type="other">
           <button type="button" class="pass-toggle" data-target="um-root-pass" aria-label="Mostrar senha" tabindex="-1">
             <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
             <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display:none;"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
@@ -613,6 +647,7 @@
     </div>
     <div class="report-actions">
       <button class="btn ghost" id="reportClose">Fechar</button>
+      <button class="btn ghost" id="reportCsv">⬇ Exportar CSV</button>
       <button class="btn primary" id="reportPrint">🖨 Imprimir / Salvar PDF</button>
     </div>
   </div>
@@ -654,6 +689,7 @@
     <div id="manutReportPorMes" class="report-table-wrap" style="display:none;"><div id="manutReportMesContent"></div></div>
     <div class="report-actions">
       <button class="btn ghost" id="manutReportClose">Fechar</button>
+      <button class="btn ghost" id="manutReportCsv">⬇ Exportar CSV</button>
       <button class="btn primary" id="manutReportPrint">🖨 Imprimir / Salvar PDF</button>
     </div>
   </div>
@@ -724,6 +760,7 @@
     </div>
     <div class="report-actions">
       <button class="btn ghost" id="prevReportClose">Fechar</button>
+      <button class="btn ghost" id="prevReportCsv">⬇ Exportar CSV</button>
       <button class="btn primary" id="prevReportPrint">🖨 Imprimir / Salvar PDF</button>
     </div>
   </div>
@@ -764,7 +801,7 @@
   </div>
 </div>
 
-<script src="app.js?v=7.7"></script>
-<script src="pwa.js?v=7.7" defer></script>
+<script src="app.js?v=7.8"></script>
+<script src="pwa.js?v=7.8" defer></script>
 </body>
 </html>
