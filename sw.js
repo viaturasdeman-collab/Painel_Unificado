@@ -1,4 +1,4 @@
-// ===========================================================================
+// ============================================================================
 // DEMAN · Service Worker (PWA)
 //
 // >>> A CADA PUBLICAÇÃO, MUDE A VERSÃO ABAIXO (ex.: '7.3' → '7.4'). <<<
@@ -9,7 +9,7 @@
 // - fontes e papaparse (CDN): guardados, atualizados em segundo plano
 // - Apps Script (dados) e qualquer outro domínio: SEMPRE direto na rede, nunca em cache
 // ============================================================================
-const VERSAO = '7.8';
+const VERSAO = '7.9';
 const CACHE  = 'deman-' + VERSAO;
 
 const BASICOS = [
