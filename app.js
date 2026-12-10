@@ -1,4 +1,4 @@
-// ══════════════════════════════════════════════════════════════════════════
+// ═══════════════════════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════
 // ─── Ambientes ───────────────────────────────────────────────────────────────
@@ -28,7 +28,7 @@ const OS_APPS_SCRIPT_URL         = AMBIENTES[AMBIENTE].os;
 const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
 const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
 const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
-const APP_VERSAO = '7.8';   // mantenha igual à VERSAO do sw.js
+const APP_VERSAO = '7.9';   // mantenha igual à VERSAO do sw.js
 const STORAGE_KEY_OS    = 'deman_data_os_v1';
 const STORAGE_KEY_VIAT  = 'deman_cache_viaturas_v1';
 const POLLING_INTERVAL  = 180000;
@@ -1433,6 +1433,7 @@ function lerLocalForm(wrapId){
 // MANUTENÇÃO — parte 1: estado e helpers
 // ═══════════════════════════════════════════════════════════════════════════
 let MANUT_EVENTOS = [];
+let MANUT_DIAS_PARADA = {};   // por viatura: { total, parada, desde, atual } — dias baixada/em manutenção, calculado no servidor
 let MANUT_FILTRO_STATUS = 'abertos';
 let MANUT_FILTRO_TIPO = '';
 let activeManutTab = 'registros';
@@ -1527,6 +1528,7 @@ async function loadDataManut(){
       const p = JSON.parse(raw);
       if(p && Array.isArray(p.eventos) && (Date.now() - p.ts) < CACHE_TTL){
         MANUT_EVENTOS = p.eventos;
+        MANUT_DIAS_PARADA = p.diasParada || {};
         upd.textContent = 'Cache · ' + new Date(p.ts).toLocaleTimeString('pt-BR');
         if(activeView === 'manutencao') renderManut();
         if(activeView === 'home') renderHome();
@@ -1538,7 +1540,8 @@ async function loadDataManut(){
     const r = await apiManut('listarManutencao');
     if(!r.ok){ upd.textContent = 'Falha: ' + (r.error || 'desconhecido'); return; }
     MANUT_EVENTOS = Array.isArray(r.eventos) ? r.eventos : [];
-    try{ sessionStorage.setItem(CACHE_KEY_MANUT, JSON.stringify({ ts: Date.now(), eventos: MANUT_EVENTOS })); }catch(e){}
+    MANUT_DIAS_PARADA = r.diasParada || {};
+    try{ sessionStorage.setItem(CACHE_KEY_MANUT, JSON.stringify({ ts: Date.now(), eventos: MANUT_EVENTOS, diasParada: MANUT_DIAS_PARADA })); }catch(e){}
     upd.textContent = 'Atualizado em ' + new Date().toLocaleTimeString('pt-BR');
     if(activeView === 'manutencao') renderManut();
     if(activeView === 'home') renderHome();
@@ -1764,6 +1767,16 @@ function renderManutGrid(){
       }
     }
 
+    // Dias acumulados em que a viatura esteve baixada e/ou em manutenção (todos os processos, sem contar o mesmo dia duas vezes)
+    let paradaBadge = '';
+    if(tipoProc !== TIPO_AGENDAMENTO){
+      const dp = MANUT_DIAS_PARADA[p.viatura];
+      if(dp && dp.total > 0){
+        const desde = dp.parada ? ' · parada desde ' + escapeHtml(dp.desde) : '';
+        paradaBadge = `<span title="Dias em que esteve baixada e/ou em manutenção (todos os processos, sem contar o mesmo dia duas vezes)" style="font-family:'IBM Plex Mono',monospace;font-size:10px;color:var(--text-dim);background:rgba(147,160,176,.10);border:1px solid var(--border);border-radius:20px;padding:2px 8px;">⏱ ${dp.total}d acumulados${desde}</span>`;
+      }
+    }
+
     return `<div class="manut-proc-card ${classeCard}">
       <div class="manut-proc-head">
         <div class="manut-proc-head-left">
@@ -1785,6 +1798,7 @@ function renderManutGrid(){
         <span style="color:var(--text-faint);">· ${dataBadge}</span>
         ${solicitanteHtml}
         ${slaBadge}
+        ${paradaBadge}
       </div>
       <div class="manut-timeline">${eventosHtml}</div>
       <div class="manut-proc-actions">${acoes}</div>
@@ -1964,7 +1978,7 @@ function renderRelatorioManutDetalhado(){
   const statusTxt = manutRepStatusFiltro ? ' · Status: ' + escapeHtml(manutRepStatusFiltro) : '';
   $('manutReportFilters').innerHTML = '<b>' + escapeHtml(filtroTxt) + '</b>' + statusTxt + ' · <b>Processos:</b> ' + procs.length;
   $('manutReportBody').innerHTML = procs.length === 0
-    ? '<tr><td colspan="9" style="text-align:center;padding:30px;color:var(--text-faint);">Nenhum processo neste período</td></tr>'
+    ? '<tr><td colspan="10" style="text-align:center;padding:30px;color:var(--text-faint);">Nenhum processo neste período</td></tr>'
     : procs.map(p => {
         const cor = corStatus(statusClasseManut(p.ultimo ? p.ultimo.status : ''));
         const entrada = p.entrada ? p.entrada.data : '—';
@@ -1976,6 +1990,8 @@ function renderRelatorioManutDetalhado(){
         const inf = p.finalizacao ? p.finalizacao.informante : (p.entrada ? p.entrada.informante : '—');
         const tipoProc = p.tipo || TIPO_VIATURA;
         const tipoClass = tipoProc === TIPO_OUTRO ? 'outro' : (tipoProc === TIPO_AGENDAMENTO ? 'agendamento' : 'viatura');
+        const dpR = (tipoProc !== TIPO_AGENDAMENTO) ? MANUT_DIAS_PARADA[p.viatura] : null;
+        const acumTxt = (dpR && dpR.total > 0) ? dpR.total + 'd' : '—';
         return `<tr>
           <td class="id">${escapeHtml(p.id)}</td>
           <td><span class="manut-proc-tipo ${tipoClass}">${escapeHtml(tipoProc)}</span></td>
@@ -1984,6 +2000,7 @@ function renderRelatorioManutDetalhado(){
           <td class="date">${escapeHtml(saida)}</td>
           <td class="status" style="color:${cor};">● ${escapeHtml(statusL)}</td>
           <td class="${diasClass}">${escapeHtml(diasTxt)}</td>
+          <td class="${acumTxt === '—' ? 'dias vazio' : 'dias'}">${acumTxt}</td>
           <td style="text-align:center;">${p.eventos.length}</td>
           <td class="info">${escapeHtml(inf)}</td>
         </tr>`;
@@ -3569,7 +3586,7 @@ async function salvarFinalizarManut(){
     ['Status final', statusLabelManut(statusFinal)],
     ['Local', localFinal],
     ['Saída', dataFimBR],
-    ['Dias', dias + 'd'],
+    ['Dias baixada/manutenção', dias + 'd'],
     ['Informante', informante]
   ];
   if(outrosAbertos.length > 0){
