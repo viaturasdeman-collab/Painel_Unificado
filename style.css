@@ -653,7 +653,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .ms-item input{accent-color:var(--amber);margin:0;width:14px;height:14px;flex:none;}
 
 /* ─── IMPRESSÃO / PDF — A4 RETRATO (TABELA COMPACTA) ───────────────────────── */
-@page{ size: A4 portrait; margin: 8mm; } /* Aumentei um pouco a margem para centralizar melhor */
+@page{ size: A4 portrait; margin: 10mm; } /* Margem padrão para impressão */
 
 @media print{
   html, body { margin:0 !important; padding:0 !important; background:#fff !important; color:#000 !important; height:auto !important; overflow:visible !important; }
@@ -672,7 +672,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
     background:#fff !important; color:#000 !important; box-shadow:none !important;
     border:none !important; max-width:100% !important; width:100% !important;
     max-height:none !important; padding:0 !important; margin:0 !important;
-    overflow:visible !important; display:block !important; zoom:1.0 !important; /* Removemos o zoom */
+    overflow:visible !important; display:block !important; zoom:1.0 !important;
   }
   
   .report-header h2 { color:#000 !important; }
@@ -684,25 +684,26 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   .report-filters b { color:#000 !important; }
   .report-filters select, .report-filters input[type=text] { background:#fff !important; border:1px solid #999 !important; color:#000 !important; }
 
-  .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; text-align:center; /* centraliza a tabela na folha */ }
+  .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; }
   
-  /* AQUI ESTÁ A MÁGICA: Tabela compacta */
+  /* AQUI ESTÁ A MÁGICA PARA REMOVER O ESPAÇO */
   .report-table { 
-    width: auto !important; /* Tabela do tamanho exato do conteúdo */
+    width: auto !important; 
     max-width: 100% !important; 
-    table-layout: auto !important; /* Deixa as colunas se ajustarem sozinhas */
+    table-layout: auto !important; 
     border-collapse: collapse !important; 
-    margin: 0 auto !important; /* Centraliza */
+    margin: 0 auto !important; /* Centraliza a tabela na folha */
   }
   
   .report-table th, .report-table td {
-    padding: 4px 6px !important; /* Dá um respiro elegante, mas sem esticar */
-    font-size: 11px !important; /* Aumenta a fonte, já que sobra espaço */
+    padding: 4px 8px !important; /* Um leve respiro entre o texto e a linha */
+    font-size: 10px !important;
     word-wrap:break-word !important; 
     overflow-wrap:break-word !important;
-    white-space:nowrap !important; /* Mantém os textos em uma linha só */
+    white-space: nowrap !important; /* Impede que o texto quebre em duas linhas */
     color:#000 !important;
     border-bottom:1px solid #ccc !important;
+    width: 1% !important; /* FORÇA A COLUNA A TER O TAMANHO EXATO DO TEXTO */
   }
   
   .report-table th { 
@@ -711,17 +712,18 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
     text-align: left;
   }
 
+  /* Alinha as colunas DIAS e ACUM. à direita para ficar bonito */
+  .report-table th:nth-child(7), .report-table td:nth-child(7),
+  .report-table th:nth-child(8), .report-table td:nth-child(8) {
+    text-align: right !important;
+  }
+
   /* Esconde as colunas 9 e 10 (Eventos e Informante) */
   #manutReportDetalhado .report-table th:nth-child(9),
   #manutReportDetalhado .report-table td:nth-child(9),
   #manutReportDetalhado .report-table th:nth-child(10),
   #manutReportDetalhado .report-table td:nth-child(10) {
     display:none !important;
-  }
-
-  /* Força a Acum. a ficar em negrito */
-  #manutReportDetalhado .report-table td:nth-child(8){
-    color:#000 !important; font-weight:bold !important;
   }
 
   .report-table tr, .mes-group { break-inside:avoid; }
