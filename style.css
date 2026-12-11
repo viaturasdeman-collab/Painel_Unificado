@@ -728,11 +728,11 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 
   #manutReportDetalhado .report-table th:nth-child(3),
   #manutReportDetalhado .report-table td:nth-child(3) {
-    padding-right: 2px !important;
+    padding-right: 0px !important;
   }
   #manutReportDetalhado .report-table th:nth-child(4),
   #manutReportDetalhado .report-table td:nth-child(4) {
-    padding-left: 2px !important;
+    padding-left: 0px !important;
   }
 
   .report-table tr, .mes-group { break-inside:avoid; }
