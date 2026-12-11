@@ -674,7 +674,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
     background:#fff !important; color:#000 !important; box-shadow:none !important;
     border:none !important; max-width:100% !important; width:100% !important;
     max-height:none !important; padding:0 !important; margin:0 !important;
-    overflow:visible !important; display:block !important; zoom:1.5 !important;
+    overflow:visible !important; display:block !important; zoom:1.00 !important;
   }
   .report-header h2 { color:#000 !important; }
   .report-header .meta { color:#333 !important; }
