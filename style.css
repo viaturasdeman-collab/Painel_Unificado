@@ -701,7 +701,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   }
   
   .report-table th, .report-table td {
-    padding: 4px 8px !important; /* Respiro elegante */
+    padding: 4px 6px !important; /* Respiro elegante */
     font-size: 12px !important; /* FONTE AUMENTADA (era 10px) */
     word-wrap:break-word !important; 
     overflow-wrap:break-word !important;
