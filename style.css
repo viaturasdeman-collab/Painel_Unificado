@@ -589,7 +589,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .ms-item:hover{background:var(--surface-2);color:var(--text);}
 .ms-item input{accent-color:var(--amber);margin:0;width:14px;height:14px;flex:none;}
 
-/* ─── IMPRESSÃO / PDF (BLINDADO) ─────────────────────────────────────────── */
+/* ─── IMPRESSÃO / PDF (COLUNAS ENXUTAS: SEM EVENTOS E SEM INFORMANTE) ─────── */
 @page { size: A4 landscape; margin: 5mm; }
 
 @media print {
@@ -607,7 +607,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   .report-box { 
     background: #fff !important; color: #000 !important; box-shadow: none !important; border: none !important; 
     max-width: 100% !important; width: 100% !important; max-height: none !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; display: block !important;
-    zoom: 0.70 !important; /* Reduz a escala para garantir que 10 colunas caibam */
+    zoom: 0.80 !important; /* Ajustado para 80% pois há menos colunas */
   }
 
   .report-header h2 { color: #000 !important; }
@@ -619,13 +619,20 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   .report-filters b { color: #000 !important; }
   .report-filters select, .report-filters input[type=text] { background: #fff !important; border: 1px solid #999 !important; color: #000 !important; }
   
-  /* Forçar tabela a caber e quebrar o texto */
+  /* Tabela */
   .report-table-wrap { overflow: visible !important; width: 100% !important; max-width: 100% !important; }
   .report-table { width: 100% !important; max-width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; }
   
+  /* Remover as colunas 9 (Eventos) e 10 (Informante) */
+  .report-table th:nth-child(9), .report-table td:nth-child(9),
+  .report-table th:nth-child(10), .report-table td:nth-child(10) {
+    display: none !important;
+  }
+
+  /* Diminuir o espaçamento interno (padding) */
   .report-table th, .report-table td {
-    padding: 4px 3px !important;
-    font-size: 9px !important;
+    padding: 4px 2px !important;
+    font-size: 9.5px !important;
     word-wrap: break-word !important;
     overflow-wrap: break-word !important;
     white-space: normal !important;
@@ -635,17 +642,15 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   
   .report-table th { background: #eee !important; border-bottom: 2px solid #000 !important; }
   
-  /* Definir larguras percentuais para cada coluna */
-  .report-table th:nth-child(1) { width: 12%; } /* ID */
-  .report-table th:nth-child(2) { width: 8%; }  /* Tipo */
-  .report-table th:nth-child(3) { width: 13%; } /* Viatura */
-  .report-table th:nth-child(4) { width: 12%; } /* Entrada */
-  .report-table th:nth-child(5) { width: 12%; } /* Saída */
-  .report-table th:nth-child(6) { width: 9%; }  /* Status */
-  .report-table th:nth-child(7) { width: 6%; }  /* Dias */
-  .report-table th:nth-child(8) { width: 6%; }  /* Acum. */
-  .report-table th:nth-child(9) { width: 6%; }  /* Eventos */
-  .report-table th:nth-child(10){ width: 16%; } /* Informante */
+  /* Novas larguras para as 8 colunas restantes (soma 100%) */
+  .report-table th:nth-child(1) { width: 15%; } /* ID */
+  .report-table th:nth-child(2) { width: 10%; } /* Tipo */
+  .report-table th:nth-child(3) { width: 15%; } /* Viatura */
+  .report-table th:nth-child(4) { width: 15%; } /* Entrada */
+  .report-table th:nth-child(5) { width: 15%; } /* Saída */
+  .report-table th:nth-child(6) { width: 12%; } /* Status */
+  .report-table th:nth-child(7) { width: 9%; }  /* Dias */
+  .report-table th:nth-child(8) { width: 9%; }  /* Acum. */
 
   /* Forçar Acum a aparecer com força e negrito */
   .report-table td:nth-child(8) {
