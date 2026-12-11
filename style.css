@@ -589,70 +589,72 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .ms-item:hover{background:var(--surface-2);color:var(--text);}
 .ms-item input{accent-color:var(--amber);margin:0;width:14px;height:14px;flex:none;}
 
-/* ─── IMPRESSÃO / PDF (BLINDADO PARA CABER TODAS AS COLUNAS) ─────── */
-@page { size: A4 landscape; margin: 5mm; } /* Margem menor = mais espaço */
+/* ─── IMPRESSÃO / PDF (BLINDADO) ─────────────────────────────────────────── */
+@page { size: A4 landscape; margin: 5mm; }
 
 @media print {
-  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; min-height: 0 !important; height: auto !important; }
-  .topbar, .sidebar, .sidebar-backdrop { display: none !important; }
-  .main { margin-left: 0 !important; padding: 0 !important; min-height: 0 !important; height: auto !important; }
-  .view { padding: 0 !important; }
-  .page-footer { display: none !important; }
-  #loginOverlay, #sucessoModal, #changePassModal, #userModal, #editModal, #actionModal,
-  #procExistenteModal, #multiProcessosModal, #forcarConversaoModal { display: none !important; }
+  html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; height: auto !important; overflow: visible !important; }
+  .topbar, .sidebar, .sidebar-backdrop, .report-actions { display: none !important; }
+  .main { margin: 0 !important; padding: 0 !important; height: auto !important; overflow: visible !important; }
+  .view { padding: 0 !important; display: none !important; }
+  
   body.relatorio-aberto #app { display: none !important; }
   #reportModal, #manutReportModal, #prevReportModal { display: none !important; }
-  #reportModal.is-open, #manutReportModal.is-open, #prevReportModal.is-open { display: block !important; position: static !important; inset: auto !important; background: #fff !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; max-height: none !important; overflow: visible !important; }
+  #reportModal.is-open, #manutReportModal.is-open, #prevReportModal.is-open { 
+    display: block !important; position: static !important; inset: auto !important; background: transparent !important; padding: 0 !important; margin: 0 !important; box-shadow: none !important; max-height: none !important; overflow: visible !important; 
+  }
   
-  /* O SEGREDO ESTÁ AQUI: Aplica zoom out de 25% na caixa toda */
   .report-box { 
-    background: #fff !important; 
-    color: #000 !important; 
-    box-shadow: none !important; 
-    border: none !important; 
-    max-width: none !important; 
-    max-height: none !important; 
-    padding: 0 !important; 
-    overflow: visible !important; 
-    width: 100% !important; 
-    margin: 0 !important; 
-    zoom: 0.75 !important; /* Enc0lhe a tabela para caber no papel */
+    background: #fff !important; color: #000 !important; box-shadow: none !important; border: none !important; 
+    max-width: 100% !important; width: 100% !important; max-height: none !important; padding: 0 !important; margin: 0 !important; overflow: visible !important; display: block !important;
+    zoom: 0.70 !important; /* Reduz a escala para garantir que 10 colunas caibam */
   }
 
   .report-header h2 { color: #000 !important; }
   .report-header .meta { color: #333 !important; }
   .report-kpi { background: #f2f2f2 !important; border: 1px solid #999 !important; }
   .report-kpi .kpi-label { color: #555 !important; }
-  .report-kpi .kpi-value, .report-kpi.kpi-total .kpi-value, .report-kpi.kpi-pend .kpi-value, .report-kpi.kpi-aprov .kpi-value, .report-kpi.kpi-final .kpi-value, .report-kpi.kpi-qnt .kpi-value, .report-kpi.kpi-dist .kpi-value { color: #000 !important; }
+  .report-kpi .kpi-value { color: #000 !important; }
   .report-filters { background: #f2f2f2 !important; color: #333 !important; }
   .report-filters b { color: #000 !important; }
   .report-filters select, .report-filters input[type=text] { background: #fff !important; border: 1px solid #999 !important; color: #000 !important; }
   
-  /* Tabela sem layout fixo para não embolar as colunas */
-  .report-table-wrap { overflow: visible !important; width: 100% !important; }
-  .report-table { width: 100% !important; border-collapse: collapse !important; }
+  /* Forçar tabela a caber e quebrar o texto */
+  .report-table-wrap { overflow: visible !important; width: 100% !important; max-width: 100% !important; }
+  .report-table { width: 100% !important; max-width: 100% !important; table-layout: auto !important; border-collapse: collapse !important; }
   
-  .report-table th { background: #e8e8e8 !important; color: #000 !important; border-bottom: 2px solid #000 !important; padding: 6px 4px !important; font-size: 10px !important; }
-  .report-table td { color: #000 !important; border-bottom: 1px solid #ccc !important; padding: 6px 4px !important; font-size: 11px !important; }
+  .report-table th, .report-table td {
+    padding: 4px 3px !important;
+    font-size: 9px !important;
+    word-wrap: break-word !important;
+    overflow-wrap: break-word !important;
+    white-space: normal !important;
+    color: #000 !important;
+    border-bottom: 1px solid #ccc !important;
+  }
   
-  .report-actions { display: none !important; }
-  .ms-panel { display: none !important; }
-  .ms-btn { background: #fff !important; border: 1px solid #999 !important; color: #000 !important; }
-  .mes-header { color: #000 !important; background: #f2f2f2 !important; border: 1px solid #999 !important; }
-  .mes-header .mes-count { color: #333 !important; background: #fff !important; border: 1px solid #999 !important; }
-  .mes-group .report-table { border: 1px solid #999 !important; border-top: none !important; }
-  .report-table tr.total-row td { background: #eee !important; color: #000 !important; border-top: 2px solid #000 !important; }
+  .report-table th { background: #eee !important; border-bottom: 2px solid #000 !important; }
+  
+  /* Definir larguras percentuais para cada coluna */
+  .report-table th:nth-child(1) { width: 12%; } /* ID */
+  .report-table th:nth-child(2) { width: 8%; }  /* Tipo */
+  .report-table th:nth-child(3) { width: 13%; } /* Viatura */
+  .report-table th:nth-child(4) { width: 12%; } /* Entrada */
+  .report-table th:nth-child(5) { width: 12%; } /* Saída */
+  .report-table th:nth-child(6) { width: 9%; }  /* Status */
+  .report-table th:nth-child(7) { width: 6%; }  /* Dias */
+  .report-table th:nth-child(8) { width: 6%; }  /* Acum. */
+  .report-table th:nth-child(9) { width: 6%; }  /* Eventos */
+  .report-table th:nth-child(10){ width: 16%; } /* Informante */
 
-  /* Força a coluna Acum. a aparecer bem escura e legível */
-  .report-table td.dias,
-  .report-table td.dias.vazio { 
-    opacity: 1 !important; 
-    color: #000 !important; 
-    font-weight: 700 !important; 
+  /* Forçar Acum a aparecer com força e negrito */
+  .report-table td:nth-child(8) {
+    color: #000 !important;
+    font-weight: bold !important;
+    opacity: 1 !important;
   }
 
-  /* Impede que uma linha da tabela quebre no meio entre duas páginas */
-  .report-table tr, .mes-group, .report-table tr.total-row { break-inside: avoid; }
+  .report-table tr, .mes-group { break-inside: avoid; }
 }
 
 /* ─── CAIXA ALTA GLOBAL ─────────────────────────────────────────────── */
