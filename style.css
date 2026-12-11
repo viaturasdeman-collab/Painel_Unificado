@@ -652,10 +652,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .ms-item:hover{background:var(--surface-2);color:var(--text);}
 .ms-item input{accent-color:var(--amber);margin:0;width:14px;height:14px;flex:none;}
 
-/* ─── IMPRESSÃO / PDF — A4 RETRATO ──────────────────────────────────────────
-   Colunas 9 (Eventos) e 10 (Informante) só são escondidas no relatório DETALHADO
-   (#manutReportDetalhado), que tem 10 colunas. As tabelas de OS e Preventiva
-   (9 colunas cada) e a de "por mês" (3 colunas) NÃO recebem essas regras. */
+/* ─── IMPRESSÃO / PDF — A4 RETRATO (CORRIGIDO PARA MOBILE) ─────────────── */
 @page{ size: A4 portrait; margin: 6mm; }
 
 @media print{
@@ -670,12 +667,15 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
     background:transparent !important; padding:0 !important; margin:0 !important;
     box-shadow:none !important; max-height:none !important; overflow:visible !important;
   }
+  
+  /* Correção principal: zoom seguro e largura 100% */
   .report-box{
     background:#fff !important; color:#000 !important; box-shadow:none !important;
     border:none !important; max-width:100% !important; width:100% !important;
     max-height:none !important; padding:0 !important; margin:0 !important;
-    overflow:visible !important; display:block !important; zoom:1.00 !important;
+    overflow:visible !important; display:block !important; zoom:0.75 !important; 
   }
+  
   .report-header h2 { color:#000 !important; }
   .report-header .meta { color:#333 !important; }
   .report-kpi { background:#f2f2f2 !important; border:1px solid #999 !important; }
@@ -685,19 +685,23 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   .report-filters b { color:#000 !important; }
   .report-filters select, .report-filters input[type=text] { background:#fff !important; border:1px solid #999 !important; color:#000 !important; }
 
-  /* Regras gerais de tabela — valem para TODOS os relatórios */
+  /* Regras gerais de tabela */
   .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; }
-  .report-table { width:100% !important; max-width:100% !important; table-layout:auto !important; border-collapse:collapse !important; }
+  .report-table { 
+    width:100% !important; 
+    max-width:100% !important; 
+    table-layout:fixed !important; /* Força a tabela a não crescer além do papel */
+    border-collapse:collapse !important; 
+  }
   .report-table th, .report-table td {
-    padding:3px 1px !important; font-size:9.5px !important;
+    padding:4px 2px !important; font-size:9px !important;
     word-wrap:break-word !important; overflow-wrap:break-word !important;
     white-space:normal !important; color:#000 !important;
     border-bottom:1px solid #ccc !important;
   }
   .report-table th { background:#eee !important; border-bottom:2px solid #000 !important; }
 
-  /* ─── RELATÓRIO DETALHADO DE MOVIMENTAÇÃO (10 colunas) ───
-     Escopado em #manutReportDetalhado para não afetar OS, Preventiva e "por mês". */
+  /* Relatório Detalhado de Movimentação (8 colunas visíveis) */
   #manutReportDetalhado .report-table th:nth-child(9),
   #manutReportDetalhado .report-table td:nth-child(9),
   #manutReportDetalhado .report-table th:nth-child(10),
@@ -715,6 +719,17 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   #manutReportDetalhado .report-table td:nth-child(8){
     color:#000 !important; font-weight:bold !important; opacity:1 !important;
   }
+
+  /* Relatório de OS e Preventiva (9 colunas) - Impede corte também */
+  #reportModal .report-table th:nth-child(1), #prevReportModal .report-table th:nth-child(1) { width:12%; }
+  #reportModal .report-table th:nth-child(2), #prevReportModal .report-table th:nth-child(2) { width:12%; }
+  #reportModal .report-table th:nth-child(3), #prevReportModal .report-table th:nth-child(3) { width:12%; }
+  #reportModal .report-table th:nth-child(4), #prevReportModal .report-table th:nth-child(4) { width:12%; }
+  #reportModal .report-table th:nth-child(5), #prevReportModal .report-table th:nth-child(5) { width:12%; }
+  #reportModal .report-table th:nth-child(6), #prevReportModal .report-table th:nth-child(6) { width:10%; }
+  #reportModal .report-table th:nth-child(7), #prevReportModal .report-table th:nth-child(7) { width:10%; }
+  #reportModal .report-table th:nth-child(8), #prevReportModal .report-table th:nth-child(8) { width:10%; }
+  #reportModal .report-table th:nth-child(9), #prevReportModal .report-table th:nth-child(9) { width:10%; }
 
   .report-table tr, .mes-group { break-inside:avoid; }
 }
