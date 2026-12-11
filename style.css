@@ -652,12 +652,7 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .ms-item:hover{background:var(--surface-2);color:var(--text);}
 .ms-item input{accent-color:var(--amber);margin:0;width:14px;height:14px;flex:none;}
 
-/* ─── IMPRESSÃO / PDF — A4 RETRATO (TABELA COMPACTA) ───────────────────────── */
-@page{ size: A4 portrait; margin: 10mm; } /* Margem padrão para impressão */
-
-@media print{
-  html, body { margin:0 !important; padding:0 !important; background:#fff !important; color:#000 !important; height:auto !important; overflow:visible !important; }
-  .topbar, .sidebar, .sidebar-backdrop, ./* ─── IMPRESSÃO / PDF — A4 RETRATO (COMPACTO E FONTE MAIOR) ────────────────── */
+/* ─── IMPRESSÃO / PDF — A4 RETRATO (ESPAÇO AJUSTADO) ───────────────────────── */
 @page{ size: A4 portrait; margin: 10mm; }
 
 @media print{
@@ -691,7 +686,6 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 
   .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; }
   
-  /* Tabela compacta e centralizada */
   .report-table { 
     width: auto !important; 
     max-width: 100% !important; 
@@ -701,21 +695,21 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   }
   
   .report-table th, .report-table td {
-    padding: 4px 6px !important; /* Respiro elegante */
-    font-size: 12px !important; /* FONTE AUMENTADA (era 10px) */
+    padding: 4px 8px !important; 
+    font-size: 12px !important; /* Fonte maior */
     word-wrap:break-word !important; 
     overflow-wrap:break-word !important;
     white-space: nowrap !important; 
     color:#000 !important;
     border-bottom:1px solid #ccc !important;
-    width: 1% !important; /* Força o tamanho exato do texto */
+    width: 1% !important; 
   }
   
   .report-table th { 
     background:#eee !important; 
     border-bottom:2px solid #000 !important; 
     text-align: left;
-    font-size: 11px !important; /* Cabeçalho um pouquinho menor que os dados */
+    font-size: 11px !important;
   }
 
   /* Alinha as colunas DIAS e ACUM. à direita */
@@ -724,12 +718,21 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
     text-align: right !important;
   }
 
-  /* Esconde as colunas 9 e 10 (Eventos e Informante) */
+  /* Esconde as colunas 9 e 10 */
   #manutReportDetalhado .report-table th:nth-child(9),
   #manutReportDetalhado .report-table td:nth-child(9),
   #manutReportDetalhado .report-table th:nth-child(10),
   #manutReportDetalhado .report-table td:nth-child(10) {
     display:none !important;
+  }
+
+  #manutReportDetalhado .report-table th:nth-child(3),
+  #manutReportDetalhado .report-table td:nth-child(3) {
+    padding-right: 2px !important;
+  }
+  #manutReportDetalhado .report-table th:nth-child(4),
+  #manutReportDetalhado .report-table td:nth-child(4) {
+    padding-left: 2px !important;
   }
 
   .report-table tr, .mes-group { break-inside:avoid; }
