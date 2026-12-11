@@ -657,6 +657,11 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 
 @media print{
   html, body { margin:0 !important; padding:0 !important; background:#fff !important; color:#000 !important; height:auto !important; overflow:visible !important; }
+  .topbar, .sidebar, .sidebar-backdrop, ./* ─── IMPRESSÃO / PDF — A4 RETRATO (COMPACTO E FONTE MAIOR) ────────────────── */
+@page{ size: A4 portrait; margin: 10mm; }
+
+@media print{
+  html, body { margin:0 !important; padding:0 !important; background:#fff !important; color:#000 !important; height:auto !important; overflow:visible !important; }
   .topbar, .sidebar, .sidebar-backdrop, .report-actions { display:none !important; }
   .main { margin:0 !important; padding:0 !important; height:auto !important; overflow:visible !important; }
   .view { padding:0 !important; display:none !important; }
@@ -686,33 +691,34 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 
   .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; }
   
-  /* AQUI ESTÁ A MÁGICA PARA REMOVER O ESPAÇO */
+  /* Tabela compacta e centralizada */
   .report-table { 
     width: auto !important; 
     max-width: 100% !important; 
     table-layout: auto !important; 
     border-collapse: collapse !important; 
-    margin: 0 auto !important; /* Centraliza a tabela na folha */
+    margin: 0 auto !important; 
   }
   
   .report-table th, .report-table td {
-    padding: 4px 8px !important; /* Um leve respiro entre o texto e a linha */
-    font-size: 10px !important;
+    padding: 4px 8px !important; /* Respiro elegante */
+    font-size: 12px !important; /* FONTE AUMENTADA (era 10px) */
     word-wrap:break-word !important; 
     overflow-wrap:break-word !important;
-    white-space: nowrap !important; /* Impede que o texto quebre em duas linhas */
+    white-space: nowrap !important; 
     color:#000 !important;
     border-bottom:1px solid #ccc !important;
-    width: 1% !important; /* FORÇA A COLUNA A TER O TAMANHO EXATO DO TEXTO */
+    width: 1% !important; /* Força o tamanho exato do texto */
   }
   
   .report-table th { 
     background:#eee !important; 
     border-bottom:2px solid #000 !important; 
     text-align: left;
+    font-size: 11px !important; /* Cabeçalho um pouquinho menor que os dados */
   }
 
-  /* Alinha as colunas DIAS e ACUM. à direita para ficar bonito */
+  /* Alinha as colunas DIAS e ACUM. à direita */
   .report-table th:nth-child(7), .report-table td:nth-child(7),
   .report-table th:nth-child(8), .report-table td:nth-child(8) {
     text-align: right !important;
