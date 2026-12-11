@@ -652,8 +652,8 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .ms-item:hover{background:var(--surface-2);color:var(--text);}
 .ms-item input{accent-color:var(--amber);margin:0;width:14px;height:14px;flex:none;}
 
-/* ─── IMPRESSÃO / PDF — A4 RETRATO (CORRIGIDO PARA MOBILE) ─────────────── */
-@page{ size: A4 portrait; margin: 6mm; }
+/* ─── IMPRESSÃO / PDF — A4 RETRATO (TABELA COMPACTA) ───────────────────────── */
+@page{ size: A4 portrait; margin: 8mm; } /* Aumentei um pouco a margem para centralizar melhor */
 
 @media print{
   html, body { margin:0 !important; padding:0 !important; background:#fff !important; color:#000 !important; height:auto !important; overflow:visible !important; }
@@ -668,12 +668,11 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
     box-shadow:none !important; max-height:none !important; overflow:visible !important;
   }
   
-  /* Correção principal: zoom seguro e largura 100% */
   .report-box{
     background:#fff !important; color:#000 !important; box-shadow:none !important;
     border:none !important; max-width:100% !important; width:100% !important;
     max-height:none !important; padding:0 !important; margin:0 !important;
-    overflow:visible !important; display:block !important; zoom:0.75 !important; 
+    overflow:visible !important; display:block !important; zoom:1.0 !important; /* Removemos o zoom */
   }
   
   .report-header h2 { color:#000 !important; }
@@ -685,55 +684,48 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
   .report-filters b { color:#000 !important; }
   .report-filters select, .report-filters input[type=text] { background:#fff !important; border:1px solid #999 !important; color:#000 !important; }
 
-  /* Regras gerais de tabela */
-  .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; }
+  .report-table-wrap { overflow:visible !important; width:100% !important; max-width:100% !important; text-align:center; /* centraliza a tabela na folha */ }
+  
+  /* AQUI ESTÁ A MÁGICA: Tabela compacta */
   .report-table { 
-    width:100% !important; 
-    max-width:100% !important; 
-    table-layout:fixed !important; /* Força a tabela a não crescer além do papel */
-    border-collapse:collapse !important; 
+    width: auto !important; /* Tabela do tamanho exato do conteúdo */
+    max-width: 100% !important; 
+    table-layout: auto !important; /* Deixa as colunas se ajustarem sozinhas */
+    border-collapse: collapse !important; 
+    margin: 0 auto !important; /* Centraliza */
   }
+  
   .report-table th, .report-table td {
-    padding:4px 0px !important; font-size:9px !important;
-    word-wrap:break-word !important; overflow-wrap:break-word !important;
-    white-space:normal !important; color:#000 !important;
+    padding: 4px 6px !important; /* Dá um respiro elegante, mas sem esticar */
+    font-size: 11px !important; /* Aumenta a fonte, já que sobra espaço */
+    word-wrap:break-word !important; 
+    overflow-wrap:break-word !important;
+    white-space:nowrap !important; /* Mantém os textos em uma linha só */
+    color:#000 !important;
     border-bottom:1px solid #ccc !important;
   }
-  .report-table th { background:#eee !important; border-bottom:2px solid #000 !important; }
+  
+  .report-table th { 
+    background:#eee !important; 
+    border-bottom:2px solid #000 !important; 
+    text-align: left;
+  }
 
-  /* Relatório Detalhado de Movimentação (8 colunas visíveis) */
+  /* Esconde as colunas 9 e 10 (Eventos e Informante) */
   #manutReportDetalhado .report-table th:nth-child(9),
   #manutReportDetalhado .report-table td:nth-child(9),
   #manutReportDetalhado .report-table th:nth-child(10),
   #manutReportDetalhado .report-table td:nth-child(10) {
     display:none !important;
   }
-  #manutReportDetalhado .report-table th:nth-child(1){ width:14%; } /* ID */
-  #manutReportDetalhado .report-table th:nth-child(2){ width:10%; } /* Tipo */
-  #manutReportDetalhado .report-table th:nth-child(3){ width:14%; } /* Viatura */
-  #manutReportDetalhado .report-table th:nth-child(4){ width:15%; } /* Entrada */
-  #manutReportDetalhado .report-table th:nth-child(5){ width:15%; } /* Saída */
-  #manutReportDetalhado .report-table th:nth-child(6){ width:12%; } /* Status */
-  #manutReportDetalhado .report-table th:nth-child(7){ width:10%; } /* Dias */
-  #manutReportDetalhado .report-table th:nth-child(8){ width:10%; } /* Acum. */
-  #manutReportDetalhado .report-table td:nth-child(8){
-    color:#000 !important; font-weight:bold !important; opacity:1 !important;
-  }
 
-  /* Relatório de OS e Preventiva (9 colunas) - Impede corte também */
-  #reportModal .report-table th:nth-child(1), #prevReportModal .report-table th:nth-child(1) { width:12%; }
-  #reportModal .report-table th:nth-child(2), #prevReportModal .report-table th:nth-child(2) { width:12%; }
-  #reportModal .report-table th:nth-child(3), #prevReportModal .report-table th:nth-child(3) { width:12%; }
-  #reportModal .report-table th:nth-child(4), #prevReportModal .report-table th:nth-child(4) { width:12%; }
-  #reportModal .report-table th:nth-child(5), #prevReportModal .report-table th:nth-child(5) { width:12%; }
-  #reportModal .report-table th:nth-child(6), #prevReportModal .report-table th:nth-child(6) { width:10%; }
-  #reportModal .report-table th:nth-child(7), #prevReportModal .report-table th:nth-child(7) { width:10%; }
-  #reportModal .report-table th:nth-child(8), #prevReportModal .report-table th:nth-child(8) { width:10%; }
-  #reportModal .report-table th:nth-child(9), #prevReportModal .report-table th:nth-child(9) { width:10%; }
+  /* Força a Acum. a ficar em negrito */
+  #manutReportDetalhado .report-table td:nth-child(8){
+    color:#000 !important; font-weight:bold !important;
+  }
 
   .report-table tr, .mes-group { break-inside:avoid; }
 }
-
 /* ─── CAIXA ALTA GLOBAL ─────────────────────────────────────────────── */
 input[type=text], input[type=search], textarea {
   text-transform: uppercase;
