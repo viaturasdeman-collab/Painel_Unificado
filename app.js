@@ -7,11 +7,12 @@
 const AMBIENTES = {
   producao: {
     os:         'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec',
-    viaturas:   'https://script.google.com/macros/s/AKfycbzQrwe0n1yPR4VJka5oCrMH6jkRT6AxPm-4mvS2vD34g-i_RXu6nofFTJ40ODw3AWE_yQ/exec',
+    viaturas:   'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec',
+    dados:      'https://script.google.com/macros/s/AKfycbzQrwe0n1yPR4VJka5oCrMH6jkRT6AxPm-4mvS2vD34g-i_RXu6nofFTJ40ODw3AWE_yQ/exec',
     manut:      'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec',
     preventiva: 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec'
   },
-  teste: { os: '', viaturas: '', manut: '', preventiva: '' }
+  teste: { os: '', viaturas: '', dados: '', manut: '', preventiva: '' }
 };
 const AMBIENTE = (function(){
   let amb = 'producao';
@@ -21,11 +22,12 @@ const AMBIENTE = (function(){
     amb = localStorage.getItem('deman_ambiente') || 'producao';
   }catch(e){}
   const T = AMBIENTES.teste;
-  if(amb === 'teste' && !(T.os && T.viaturas && T.manut && T.preventiva)) amb = 'producao';   // teste ainda não configurado
+  if(amb === 'teste' && !(T.os && T.viaturas && T.dados && T.manut && T.preventiva)) amb = 'producao';
   return amb;
 })();
 const OS_APPS_SCRIPT_URL         = AMBIENTES[AMBIENTE].os;
 const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
+const DADOS_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].dados;
 const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
 const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
 const APP_VERSAO = '7.10';   // mantenha igual à VERSAO do sw.js
@@ -176,6 +178,7 @@ function _pingVersao(url){
     Promise.all([
       _pingVersao(OS_APPS_SCRIPT_URL),
       _pingVersao(VIATURAS_APPS_SCRIPT_URL),
+      _pingVersao(DADOS_APPS_SCRIPT_URL),
       _pingVersao(MANUT_APPS_SCRIPT_URL),
       _pingVersao(PREVENTIVA_APPS_SCRIPT_URL)
     ]),
@@ -187,6 +190,7 @@ setInterval(() => {
   if (!isLoggedIn()) return;
   _pingVersao(OS_APPS_SCRIPT_URL);
   _pingVersao(VIATURAS_APPS_SCRIPT_URL);
+  _pingVersao(DADOS_APPS_SCRIPT_URL);
   _pingVersao(MANUT_APPS_SCRIPT_URL);
   _pingVersao(PREVENTIVA_APPS_SCRIPT_URL);
 }, 5 * 60 * 1000);
@@ -385,9 +389,9 @@ async function apiCall(url, action, payload, opts){
 }
 const apiOS       = (a,p,o) => apiCall(OS_APPS_SCRIPT_URL, a, p, o);
 const apiViaturas = (a,p,o) => apiCall(VIATURAS_APPS_SCRIPT_URL, a, p, o);
+const apiDados    = (a,p,o) => apiCall(DADOS_APPS_SCRIPT_URL, a, p, o);
 const apiManut    = (a,p,o) => apiCall(MANUT_APPS_SCRIPT_URL, a, p, o);
 
-// Erros do site (JavaScript) vão para a aba "erros" da planilha de OS, para facilitar o diagnóstico de campo.
 (function(){
   const enviados = new Set(); let total = 0;
   function reportar(msg, onde){
@@ -2855,7 +2859,7 @@ async function loadDataDados(forcar){
   const upd = $('dadosUpdateStatus');
   if(upd) upd.textContent = 'Carregando…';
   try{
-    const r = await apiViaturas('listarDados', { forcar: forcar === true });
+    const r = await apiDados('listarDados', { forcar: forcar === true });
     if(!r || !r.ok){
       if(upd) upd.textContent = 'Falha: ' + ((r && r.error) || 'desconhecido');
       return;
