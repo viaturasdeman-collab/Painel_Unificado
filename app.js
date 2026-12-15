@@ -7,7 +7,7 @@
 const AMBIENTES = {
   producao: {
     os:         'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec',
-    viaturas:   'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec',
+    viaturas:   'https://script.google.com/macros/s/AKfycbzQrwe0n1yPR4VJka5oCrMH6jkRT6AxPm-4mvS2vD34g-i_RXu6nofFTJ40ODw3AWE_yQ/exec',
     manut:      'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec',
     preventiva: 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec'
   },
@@ -28,7 +28,7 @@ const OS_APPS_SCRIPT_URL         = AMBIENTES[AMBIENTE].os;
 const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
 const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
 const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
-const APP_VERSAO = '7.9';   // mantenha igual à VERSAO do sw.js
+const APP_VERSAO = '7.10';   // mantenha igual à VERSAO do sw.js
 const STORAGE_KEY_OS    = 'deman_data_os_v1';
 const STORAGE_KEY_VIAT  = 'deman_cache_viaturas_v1';
 const POLLING_INTERVAL  = 180000;
@@ -586,8 +586,8 @@ async function resetarSenhaUsuario(){
 }
 
 let activeView = 'home';
-const VIEW_TITLES = { home:'Início', os:'Status das OS-BAMEX', viaturas:'Painel de Viaturas por Local', preventiva:'Manutenção Preventiva', manutencao:'Painel de Movimentação', usuarios:'Gerenciamento de Usuários', auditoria:'Auditoria e Registros' };
-const VIEW_PERMS = { home: null, os: 'ver_os', viaturas: 'ver_viaturas', preventiva: 'ver_preventiva', manutencao: 'ver_manutencao', usuarios: 'admin_usuarios', auditoria: 'admin_usuarios' };
+const VIEW_TITLES = { home:'Início', os:'Status das OS-BAMEX', viaturas:'Painel de Viaturas por Local', dados:'Cadastro de Viaturas', preventiva:'Manutenção Preventiva', manutencao:'Painel de Movimentação', usuarios:'Gerenciamento de Usuários', auditoria:'Auditoria e Registros' };
+const VIEW_PERMS = { home: null, os: 'ver_os', viaturas: 'ver_viaturas', dados: 'ver_viaturas', preventiva: 'ver_preventiva', manutencao: 'ver_manutencao', usuarios: 'admin_usuarios', auditoria: 'admin_usuarios' };
 const isMobile = () => window.matchMedia('(max-width:900px)').matches;
 function podeVerUsuarios(){ return temPermissao('admin_usuarios') || temPermissao('usuarios_criar') || temPermissao('usuarios_editar') || temPermissao('usuarios_resetar'); }
 
@@ -604,6 +604,7 @@ function showView(name){
   if(name === 'home') renderHome();
   if(name === 'os' && OS_DATA.length) renderOS();
   if(name === 'viaturas' && VIATURAS.length) renderViaturas();
+  if(name === 'dados'){ if(DADOS_DATA.length) renderDados(); else loadDataDados(); }
   if(name === 'preventiva'){
     if(PREV_VIATURAS.length) renderPreventiva(); else loadDataPreventiva();
     showPrevTab(PREV_TAB_ATUAL || 'painel');
@@ -1429,11 +1430,8 @@ function lerLocalForm(wrapId){
   return String(input.value || '').trim().toUpperCase();
 }
 
-// ═══════════════════════════════════════════════════════════════════════════
-// MANUTENÇÃO — parte 1: estado e helpers
-// ═══════════════════════════════════════════════════════════════════════════
 let MANUT_EVENTOS = [];
-let MANUT_DIAS_PARADA = {};   // por viatura: { total, parada, desde, atual } — dias baixada/em manutenção, calculado no servidor
+let MANUT_DIAS_PARADA = {};
 let MANUT_FILTRO_STATUS = 'abertos';
 let MANUT_FILTRO_TIPO = '';
 let activeManutTab = 'registros';
@@ -1457,13 +1455,10 @@ function parseDataManut(str){
   if(!str) return null;
   const s = String(str).trim();
   if(s === '--' || s === '') return null;
-
   let m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
   if(m) return new Date(+m[3], +m[2]-1, +m[1], +(m[4]||0), +(m[5]||0));
-
   m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[\sT]+(\d{2}):(\d{2}))?/);
   if(m) return new Date(+m[1], +m[2]-1, +m[3], +(m[4]||0), +(m[5]||0));
-
   return null;
 }
 function normalizarPrefixoManut(v){ const t = String(v||'').trim().toUpperCase(); const m = t.match(/^([A-Z]+)[\s-]*(\d+)$/); if(m){ const num = m[2].length === 1 ? '0'+m[2] : m[2]; return m[1]+'-'+num; } return t.replace(/\s+/g,' '); }
@@ -1715,7 +1710,6 @@ function renderManutGrid(){
         }
       }
       acoes += `<button class="btn whatsapp" data-action="whats" data-id="${escapeAttr(p.id)}" title="Compartilhar">${waSvgCard}</button>`;
-
       const podeApagar = podeExcluirAberto;
       if(podeApagar) acoes += `<button class="btn danger" data-action="excluir" data-id="${escapeAttr(p.id)}" title="Excluir agendamento">🗑</button>`;
     } else {
@@ -1767,7 +1761,6 @@ function renderManutGrid(){
       }
     }
 
-    // Dias acumulados em que a viatura esteve baixada e/ou em manutenção (todos os processos, sem contar o mesmo dia duas vezes)
     let paradaBadge = '';
     if(tipoProc !== TIPO_AGENDAMENTO){
       const dp = MANUT_DIAS_PARADA[p.viatura];
@@ -2477,7 +2470,6 @@ let prevRepFiltroKm = '';
 let prevRepFiltroBusca = '';
 let prevRepFiltroGarantia = '';
 let prevRepFiltroData = '';
-// Dias até a data da próxima troca (planilha): negativo = já venceu; null = sem data.
 function prevRepDiasParaVencer(v){
   const d = v.proximaTroca ? parseDataBR(v.proximaTroca) : null;
   if(!d || d.getFullYear() < 2020) return null;
@@ -2495,7 +2487,6 @@ function prevRepGarantiaStatus(v){
   if(!s || s === '0') return 'sem_dados';
   return s.indexOf('VENCID') !== -1 ? 'vencida' : 'em_garantia';
 }
-
 function prevRepLerOleoSelecionado(){
   const group = $('prevRepFilterOleoGroup');
   if(!group) return [];
@@ -2513,7 +2504,6 @@ function prevRepSetOleoSelecionado(valores){
     lbl.classList.toggle('checked', on);
   });
 }
-
 function calcularPrevisaoTroca(v){
   if(v.falta != null && v.falta <= 0){ return { data: new Date(), vencida: true, origem: 'atrasada' }; }
   if(v.proximaTroca){
@@ -2820,7 +2810,7 @@ function renderAuditoria(){
 // ═══════════════════════════════════════════════════════════════════════════
 function _csvCelula(v){
   let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
-  if(/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-]?\d+([.,]\d+)?$/.test(s))) s = "'" + s;   // evita fórmulas no Excel
+  if(/^[=@\t\r]/.test(s) || (/^[+-]/.test(s) && !/^[+-]?\d+([.,]\d+)?$/.test(s))) s = "'" + s;
   return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 function baixarCsv(linhas, nomeArquivo){
@@ -2834,7 +2824,6 @@ function _dataArquivo(){
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 }
-// Exporta o que está na tela (respeita os filtros): todas as tabelas visíveis dentro de "container".
 function exportarTabelasCsv(container, titulo, prefixoArquivo){
   const linhas = [['Relatório', titulo], ['Emitido em', new Date().toLocaleString('pt-BR')], []];
   let achou = false;
@@ -2850,6 +2839,196 @@ function exportarTabelasCsv(container, titulo, prefixoArquivo){
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// DADOS — cadastro mestre das viaturas (planilha "Banco de dados DEMAN")
+// ═══════════════════════════════════════════════════════════════════════════
+let DADOS_DATA = [];
+let DADOS_COLUNAS = [];
+let DADOS_SENSIVEIS_OCULTOS = false;
+let _dadosCarregando = false;
+let _dadosFiltros = { busca:'', situacao:'', tipo:'', proprietario:'', carga:'' };
+
+async function loadDataDados(forcar){
+  if(_dadosCarregando) return;
+  _dadosCarregando = true;
+  const upd = $('dadosUpdateStatus');
+  if(upd) upd.textContent = 'Carregando…';
+  try{
+    const r = await apiViaturas('listarDados', { forcar: forcar === true });
+    if(!r || !r.ok){
+      if(upd) upd.textContent = 'Falha: ' + ((r && r.error) || 'desconhecido');
+      return;
+    }
+    DADOS_COLUNAS = r.colunas || [];
+    DADOS_DATA = r.linhas || [];
+    DADOS_SENSIVEIS_OCULTOS = r.sensiveisOcultos === true;
+    if(upd){
+      upd.textContent = 'Atualizado em ' + new Date().toLocaleTimeString('pt-BR') +
+        (r.total ? ' · ' + r.total + ' registro(s)' : '') +
+        (DADOS_SENSIVEIS_OCULTOS ? ' · colunas sensíveis ocultas' : '');
+    }
+    _dadosAtualizarSelects();
+    if(activeView === 'dados') renderDados();
+  }catch(e){
+    if(upd) upd.textContent = 'Erro: ' + (e.message || e);
+  }finally{
+    _dadosCarregando = false;
+  }
+}
+function _dadosColunaIdx(chave){
+  for(let i = 0; i < DADOS_COLUNAS.length; i++) if(DADOS_COLUNAS[i].chave === chave) return i;
+  return -1;
+}
+function _dadosValor(linha, chave){
+  const idx = _dadosColunaIdx(chave);
+  return idx === -1 ? '' : (linha[idx] || '');
+}
+function _dadosAtualizarSelects(){
+  const defs = [
+    { id:'dadosFiltroSituacao', chave:'situacao', rotulo:'Situação' },
+    { id:'dadosFiltroTipo', chave:'tipo', rotulo:'Tipo' },
+    { id:'dadosFiltroProprietario', chave:'proprietario', rotulo:'Proprietário' },
+    { id:'dadosFiltroCarga', chave:'carga', rotulo:'Carga' }
+  ];
+  defs.forEach(def => {
+    const sel = $(def.id); if(!sel) return;
+    const vals = Array.from(new Set(DADOS_DATA.map(l => _dadosValor(l, def.chave)).filter(Boolean))).sort();
+    const atual = sel.value;
+    sel.innerHTML = '<option value="">' + def.rotulo + '</option>' +
+      vals.map(v => '<option value="' + escapeAttr(v) + '"' + (v === atual ? ' selected' : '') + '>' + escapeHtml(v) + '</option>').join('');
+  });
+}
+function _dadosFiltrar(){
+  const q = normalizeStr(_dadosFiltros.busca);
+  return DADOS_DATA.filter(l => {
+    if(_dadosFiltros.situacao && _dadosValor(l, 'situacao') !== _dadosFiltros.situacao) return false;
+    if(_dadosFiltros.tipo && _dadosValor(l, 'tipo') !== _dadosFiltros.tipo) return false;
+    if(_dadosFiltros.proprietario && _dadosValor(l, 'proprietario') !== _dadosFiltros.proprietario) return false;
+    if(_dadosFiltros.carga && _dadosValor(l, 'carga') !== _dadosFiltros.carga) return false;
+    if(q){
+      const alvo = normalizeStr([
+        _dadosValor(l, 'prefixo'), _dadosValor(l, 'placa'),
+        _dadosValor(l, 'placaSeguranca'), _dadosValor(l, 'marca'),
+        _dadosValor(l, 'modelo'), _dadosValor(l, 'tipo'),
+        _dadosValor(l, 'situacao'), _dadosValor(l, 'carga')
+      ].join(' '));
+      if(alvo.indexOf(q) === -1) return false;
+    }
+    return true;
+  });
+}
+function _dadosClasseSituacao(s){
+  const n = normalizeStr(s || '');
+  if(n.indexOf('baix') !== -1 || n.indexOf('inoper') !== -1) return 'baixada';
+  if(n.indexOf('manut') !== -1) return 'manutencao';
+  if(n.indexOf('reserv') !== -1) return 'reserva';
+  if(n.indexOf('descar') !== -1) return 'descarga';
+  if(n.indexOf('operant') !== -1 || n.indexOf('ativ') !== -1) return 'ativa';
+  return 'neutra';
+}
+function _dadosColunasPrincipais(){
+  const out = [];
+  DADOS_COLUNAS.forEach((c, i) => { if(c.principal === true) out.push({ c, i }); });
+  return out;
+}
+function renderDadosSummary(){
+  const total = DADOS_DATA.length;
+  const porSit = {};
+  DADOS_DATA.forEach(l => {
+    const s = _dadosValor(l, 'situacao') || '(vazio)';
+    porSit[s] = (porSit[s] || 0) + 1;
+  });
+  const top = Object.keys(porSit).sort((a,b) => porSit[b] - porSit[a]).slice(0, 5);
+  let html = '<div class="summary-card total' + (_dadosFiltros.situacao === '' ? ' active-filter' : '') +
+    '" data-dados-sit=""><div class="label">Total</div><div class="value">' + total + '</div></div>';
+  top.forEach(s => {
+    const ativo = _dadosFiltros.situacao === s ? ' active-filter' : '';
+    const cls = 'dados-sit-' + _dadosClasseSituacao(s);
+    html += '<div class="summary-card ' + cls + ativo + '" data-dados-sit="' + escapeAttr(s) + '">' +
+      '<div class="label">' + escapeHtml(s) + '</div><div class="value">' + porSit[s] + '</div></div>';
+  });
+  $('dadosSummary').innerHTML = html;
+  document.querySelectorAll('#dadosSummary .summary-card').forEach(card => {
+    card.addEventListener('click', () => {
+      const sit = card.dataset.dadosSit || '';
+      _dadosFiltros.situacao = (_dadosFiltros.situacao === sit) ? '' : sit;
+      const sel = $('dadosFiltroSituacao'); if(sel) sel.value = _dadosFiltros.situacao;
+      renderDados();
+    });
+  });
+}
+function renderDadosTable(){
+  const dados = _dadosFiltrar();
+  const cols = _dadosColunasPrincipais();
+  if(dados.length === 0){
+    $('dadosContent').innerHTML = '<div class="empty">Nenhum registro encontrado.</div>';
+    return;
+  }
+  const th = cols.map(x => '<th>' + escapeHtml(x.c.rotulo) + '</th>').join('') + '<th></th>';
+  const tbody = dados.map((l, i) => {
+    const tds = cols.map(x => {
+      const v = _dadosValor(l, x.c.chave);
+      if(x.c.chave === 'situacao' || x.c.chave === 'carga'){
+        return '<td><span class="dados-pill ' + _dadosClasseSituacao(v) + '">' + escapeHtml(v || '—') + '</span></td>';
+      }
+      if(x.c.chave === 'prefixo') return '<td class="dados-prefixo">' + escapeHtml(v || '—') + '</td>';
+      return '<td>' + escapeHtml(v || '—') + '</td>';
+    }).join('');
+    return '<tr data-dados-idx="' + i + '" class="dados-row">' + tds +
+      '<td class="dados-acoes"><button class="dados-ficha-btn" data-dados-idx="' + i + '" title="Ver ficha completa">📋</button></td></tr>';
+  }).join('');
+  $('dadosContent').innerHTML =
+    '<div class="dados-table-wrap"><table class="dados-table"><thead><tr>' + th + '</tr></thead><tbody>' + tbody + '</tbody></table></div>';
+  document.querySelectorAll('#dadosContent .dados-ficha-btn').forEach(btn => {
+    btn.addEventListener('click', e => { e.stopPropagation(); abrirDadosFicha(Number(btn.dataset.dadosIdx)); });
+  });
+  document.querySelectorAll('#dadosContent .dados-row').forEach(tr => {
+    tr.addEventListener('click', () => abrirDadosFicha(Number(tr.dataset.dadosIdx)));
+  });
+}
+function renderDados(){
+  if(activeView !== 'dados') return;
+  renderDadosSummary();
+  renderDadosTable();
+  const clearBtn = $('dadosClearFilterBtn');
+  if(clearBtn){
+    const tem = _dadosFiltros.busca || _dadosFiltros.situacao || _dadosFiltros.tipo || _dadosFiltros.proprietario || _dadosFiltros.carga;
+    clearBtn.style.display = tem ? 'inline-block' : 'none';
+  }
+}
+function abrirDadosFicha(idx){
+  const linha = DADOS_DATA[idx];
+  if(!linha) return;
+  const prefixo = _dadosValor(linha, 'prefixo') || 'Viatura';
+  const blocos = [
+    { titulo:'Identificação', chaves:['situacao','prefixo','tipo','placa','placaSeguranca','chassi','renavam','codigoSeguranca'] },
+    { titulo:'Características', chaves:['marca','modelo','anoModelo','cor','combustivel','emprego','locomocao'] },
+    { titulo:'Lotação', chaves:['carga'] },
+    { titulo:'Propriedade e aquisição', chaves:['formaAquisicao','proprietario','fornecedor','cnpj','nf','dataAquisicao','fimAtividade','patrimonio'] },
+    { titulo:'Documentação', chaves:['licenciamento','crlv','termoEntrega'] }
+  ];
+  let html = '<div class="dados-ficha-header"><h2>' + escapeHtml(prefixo) + '</h2>' +
+    '<button class="btn ghost" id="dadosFichaClose" title="Fechar">✕</button></div>';
+  html += '<div class="dados-ficha-body">';
+  blocos.forEach(b => {
+    const itens = b.chaves.map(k => {
+      const col = DADOS_COLUNAS.find(c => c.chave === k);
+      return col ? { rotulo: col.rotulo, valor: _dadosValor(linha, k) } : null;
+    }).filter(x => x);
+    if(itens.length === 0) return;
+    html += '<div class="dados-ficha-bloco"><h3>' + escapeHtml(b.titulo) + '</h3>';
+    itens.forEach(it => {
+      html += '<div class="dados-ficha-row"><span>' + escapeHtml(it.rotulo) + '</span><b>' + escapeHtml(it.valor || '—') + '</b></div>';
+    });
+    html += '</div>';
+  });
+  html += '</div>';
+  $('dadosFichaModalBody').innerHTML = html;
+  $('dadosFichaModal').style.display = 'flex';
+  $('dadosFichaClose').onclick = fecharDadosFicha;
+}
+function fecharDadosFicha(){ $('dadosFichaModal').style.display = 'none'; }
+
+// ═══════════════════════════════════════════════════════════════════════════
 // POLLING + VISIBILITY
 // ═══════════════════════════════════════════════════════════════════════════
 let _pollHandle = null;
@@ -2857,11 +3036,12 @@ function iniciarPolling(){
   if(_pollHandle) clearInterval(_pollHandle);
   _pollHandle = setInterval(async () => {
     if(document.hidden) return;
-    const modalOpen = ['editModal','reportModal','manutReportModal','prevReportModal','actionModal','userModal','senhaInicialModal','changePassModal','sucessoModal','multiProcessosModal','forcarConversaoModal'].some(id => { const el = $(id); return el && el.style.display === 'flex'; });
+    const modalOpen = ['editModal','reportModal','manutReportModal','prevReportModal','actionModal','userModal','senhaInicialModal','changePassModal','sucessoModal','multiProcessosModal','forcarConversaoModal','dadosFichaModal'].some(id => { const el = $(id); return el && el.style.display === 'flex'; });
     const selFocused = document.activeElement && ['SELECT','INPUT','TEXTAREA'].includes(document.activeElement.tagName);
     if(modalOpen || selFocused) return;
     if(activeView === 'os' && temPermissao('ver_os')) await loadDataOS();
     if(activeView === 'viaturas' && temPermissao('ver_viaturas')) await loadDataViaturas();
+    if(activeView === 'dados' && temPermissao('ver_viaturas')) await loadDataDados();
     if(activeView === 'manutencao' && temPermissao('ver_manutencao')) await loadDataManut();
     if(activeView === 'preventiva' && temPermissao('ver_preventiva') && PREV_TAB_ATUAL === 'painel') await loadDataPreventiva();
   }, POLLING_INTERVAL);
@@ -2870,6 +3050,7 @@ document.addEventListener('visibilitychange', () => {
   if(document.hidden) return;
   if(activeView === 'os' && temPermissao('ver_os')) loadDataOS();
   if(activeView === 'viaturas' && temPermissao('ver_viaturas')) loadDataViaturas();
+  if(activeView === 'dados' && temPermissao('ver_viaturas')) loadDataDados();
   if(activeView === 'manutencao' && temPermissao('ver_manutencao')) loadDataManut();
   if(activeView === 'preventiva' && temPermissao('ver_preventiva')) loadDataPreventiva();
 });
@@ -2889,878 +3070,4 @@ if(IS_IOS){
 $('menuToggle').addEventListener('click', () => {
   const app = $('app');
   if(isMobile()){ app.classList.toggle('sidebar-open'); }
-  else { app.classList.toggle('sidebar-collapsed'); try{ localStorage.setItem('deman_sidebar_collapsed', app.classList.contains('sidebar-collapsed') ? '1' : '0'); }catch(e){} }
-});
-$('sidebarBackdrop').addEventListener('click', () => $('app').classList.remove('sidebar-open'));
-document.querySelectorAll('.sidebar-link[data-view]').forEach(btn => {
-  if(btn.id === 'sidebarMovParent') return;
-  if(btn.id === 'sidebarPrevParent') return;
-  btn.addEventListener('click', () => showView(btn.dataset.view));
-});
-$('sidebarPrevParent').addEventListener('click', () => {
-  if(activeView !== 'preventiva'){ showView('preventiva'); setSidebarPrevExpanded(true); }
-  else { var sub = $('sidebarSubPrev'); setSidebarPrevExpanded(!(sub && sub.classList.contains('open'))); }
-});
-document.querySelectorAll('#sidebarSubPrev .sidebar-sublink').forEach(btn => {
-  btn.addEventListener('click', (e) => { e.stopPropagation(); showView('preventiva'); showPrevTab(btn.dataset.prevTab); });
-});
-$('sidebarMovParent').addEventListener('click', () => { if(activeView !== 'manutencao'){ showView('manutencao'); setSidebarMovExpanded(true); } else { setSidebarMovExpanded(!sidebarMovExpanded); } });
-document.querySelectorAll('#sidebarSubMov .sidebar-sublink').forEach(btn => { btn.addEventListener('click', (e) => { e.stopPropagation(); showView('manutencao'); if(btn.dataset.manutTab === 'novo'){ limparFormManut(); } showManutTab(btn.dataset.manutTab); }); });
-$('logoutBtn').addEventListener('click', handleLogout);
-$('logoutAllBtn').addEventListener('click', async () => {
-  if(!confirm('Encerrar a sessão em TODOS os aparelhos (inclusive este)?')) return;
-  try{ await apiOS('encerrarSessoes', {}, { semRetry:true, timeout:15000 }); }catch(e){}
-  authLimpar(); try{ localStorage.removeItem(STORAGE_KEY_OS); sessionStorage.clear(); }catch(e){}
-  location.reload();
-});
-$('loginBtn').addEventListener('click', handleLogin);
-$('loginPass').addEventListener('keydown', e => { if(e.key==='Enter') handleLogin(); });
-$('loginUser').addEventListener('keydown', e => { if(e.key==='Enter') $('loginPass').focus(); });
-$('cp-save').addEventListener('click', salvarNovaSenha);
-$('cp-confirm').addEventListener('keydown', e => { if(e.key==='Enter') salvarNovaSenha(); });
-$('um-cancel').addEventListener('click', fecharUserModal);
-$('um-save').addEventListener('click', salvarUserModal);
-$('um-reset').addEventListener('click', resetarSenhaUsuario);
-$('um-perfil').addEventListener('change', () => aplicarDefaultsPorPerfil($('um-perfil').value));
-$('userModal').addEventListener('click', e => { if(e.target.id === 'userModal') fecharUserModal(); });
-$('newUserBtn').addEventListener('click', () => { if(!temPermissao('usuarios_criar')){ alert('Sem permissão.'); return; } abrirUserModal('create'); });
-$('usersSearch').addEventListener('input', debounce(renderUsuarios, 180));
-$('audFonte').addEventListener('change', carregarAuditoria);
-$('audAtualizar').addEventListener('click', carregarAuditoria);
-$('audBusca').addEventListener('input', debounce(renderAuditoria, 180));
-$('audCsv').addEventListener('click', () => {
-  const f = AUDITORIA_FONTES.find(x => x.id === $('audFonte').value) || AUDITORIA_FONTES[0];
-  exportarTabelasCsv($('view-auditoria'), 'Auditoria · ' + f.rotulo, 'Auditoria_' + f.id);
-});
-$('usersClearFilterBtn').addEventListener('click', () => {
-  $('usersSearch').value = '';
-  renderUsuarios();
-});
-
-const afStageSel = $('af-stage'); afStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
-$('osSearch').addEventListener('input', debounce(() => renderOS(), 180));
-$('clearFilterBtn').addEventListener('click', () => { 
-  activeStatusFilter = null; 
-  $('osSearch').value = '';
-  renderOS(); 
-});
-$('addBtn').addEventListener('click', () => { if(!temPermissao('os_criar')){ alert('Sem permissão.'); return; } $('addForm').classList.toggle('open'); });
-$('af-cancel').addEventListener('click', () => $('addForm').classList.remove('open'));
-$('af-save').addEventListener('click', async () => {
-  if(!temPermissao('os_criar')){ alert('Sem permissão.'); return; }
-  const v = normalizeViatura($('af-v').value); const os = $('af-os').value.trim();
-  const catLabel = $('af-cat').value.trim() || 'Outras'; const empresa = $('af-empresa').value.trim();
-  const stage = $('af-stage').value; const orcada = $('af-orcada').value; const qntRaw = $('af-qnt').value.trim(); const note = $('af-note').value.trim();
-  if(!v || !os){ alert('Preencha a viatura e o número da OS.'); return; }
-  let orcamentos = 0;
-  if(orcada === 'Sim'){ orcamentos = parseInt(qntRaw,10); if(isNaN(orcamentos) || orcamentos < 1) orcamentos = 1; if(orcamentos > 5) orcamentos = 5; }
-  const distribuida = (orcada === 'Sim') ? $('af-distribuida').value : '';
-  let qtdDist = '';
-  if(distribuida === 'Sim'){ const qd = parseInt($('af-qtd-dist').value.trim(), 10); if(!isNaN(qd) && qd > 0) qtdDist = String(qd); }
-  if(OS_DATA.some(r => String(r.os).trim().toLowerCase() === os.toLowerCase())){ alert(`Já existe uma OS com o número ${os}.`); return; }
-  const newRecord = { id:'r'+Date.now(), v, os, category:catLabel, catKey:slugify(catLabel), stage, orcamentos, distribuida, qtdDist, tabela:false, justificativa:false, empresa, note, alteradoPor:'', ultimaAlt:'' };
-  OS_DATA.push(newRecord); renderOS();
-  const ok = await createOSInSheet({ categoria:catLabel, viatura:v, os, status:stage, orcada, qnt:orcamentos>0?String(orcamentos):'', distribuida, qtdDist, oficina:empresa, observacoes:note });
-  if(!ok){ const idx = OS_DATA.indexOf(newRecord); if(idx > -1) OS_DATA.splice(idx,1); alert('A OS não pôde ser adicionada.'); }
-  else { ['af-v','af-os','af-cat','af-note','af-empresa','af-qnt','af-qtd-dist'].forEach(id => $(id).value = ''); $('af-orcada').value = 'Não'; $('af-distribuida').value = ''; $('addForm').classList.remove('open'); atualizarCascataOrcada('af'); }
-  renderOS();
-});
-$('csvFileInput').addEventListener('change', e => {
-  const file = e.target.files[0]; if(!file) return;
-  const reader = new FileReader();
-  reader.onload = ev => { processCsvText(ev.target.result); $('errorArea').style.display='none'; renderOS(); };
-  reader.readAsText(file);
-});
-$('ed-cancel').addEventListener('click', closeEditModal);
-$('editModal').addEventListener('click', e => { if(e.target.id === 'editModal') closeEditModal(); });
-$('ed-save').addEventListener('click', async () => {
-  if(!temPermissao('os_editar')){ alert('Sem permissão.'); return; }
-  const rec = OS_DATA.find(r => r.id === editingRecordId); if(!rec){ closeEditModal(); return; }
-  const newV = normalizeViatura($('ed-v').value); const newOs = $('ed-os').value.trim();
-  const newCat = $('ed-cat').value.trim() || 'Outras'; const newEmpresa = $('ed-empresa').value.trim();
-  const newStage = $('ed-stage').value; const newOrcada = $('ed-orcada').value;
-  const newQntRaw = $('ed-qnt').value.trim(); const newNote = $('ed-note').value.trim();
-  if(!newV || !newOs){ alert('Preencha a viatura e o número da OS.'); return; }
-  let newOrcamentos = 0;
-  if(newOrcada === 'Sim'){ newOrcamentos = parseInt(newQntRaw, 10); if(isNaN(newOrcamentos) || newOrcamentos < 1) newOrcamentos = 1; if(newOrcamentos > 5) newOrcamentos = 5; }
-  const newDistribuida = (newOrcada === 'Sim') ? ($('ed-distribuida').value || '') : '';
-  let newQtdDist = '';
-  if(newDistribuida === 'Sim'){ const qd = parseInt($('ed-qtd-dist').value.trim(), 10); if(!isNaN(qd) && qd > 0) newQtdDist = String(qd); }
-  const backup = { v:rec.v, os:rec.os, category:rec.category, catKey:rec.catKey, empresa:rec.empresa, stage:rec.stage, orcamentos:rec.orcamentos, distribuida:rec.distribuida, qtdDist:rec.qtdDist, note:rec.note };
-  const originalOs = rec.os; const originalViatura = rec.v;
-  rec.v = newV; rec.os = newOs; rec.category = newCat; rec.catKey = slugify(newCat);
-  rec.empresa = newEmpresa; rec.stage = newStage; rec.orcamentos = newOrcamentos; rec.note = newNote;
-  rec.distribuida = newDistribuida; rec.qtdDist = newQtdDist;
-  closeEditModal(); renderOS();
-  const ok = await editOSInSheet(originalOs, originalViatura, { viatura:newV, os:newOs, categoria:newCat, oficina:newEmpresa, status:newStage, orcada:newOrcada, qnt:newOrcamentos>0?String(newOrcamentos):'', distribuida:newDistribuida, qtdDist:newQtdDist, observacoes:newNote });
-  if(!ok){ Object.assign(rec, backup); alert('A edição não pôde ser salva. Revertida.'); renderOS(); }
-});
-$('reportBtn').addEventListener('click', () => { if(!temPermissao('os_relatorio')){ alert('Sem permissão.'); return; } abrirRelatorioOS(); });
-$('reportPrint').addEventListener('click', () => imprimirComTitulo(_nomeRelatorioOS()));
-$('reportCsv').addEventListener('click', () => exportarTabelasCsv($('reportModal'), _nomeRelatorioOS(), 'Relatorio_OS'));
-$('reportClose').addEventListener('click', () => _fecharReportModal('reportModal'));
-$('reportModal').addEventListener('click', e => { if(e.target.id === 'reportModal') _fecharReportModal('reportModal'); });
-
-$('viatSearch').addEventListener('input', debounce(() => renderViaturas(), 180));
-$('viatClearFilterBtn').addEventListener('click', () => { 
-  activeFilter = 'todas'; 
-  $('viatSearch').value = '';
-  renderViaturas(); 
-});
-$('prevSearch').addEventListener('input', debounce(renderPreventiva, 180));
-$('prevFiltroSituacao').addEventListener('change', e => { PREV_FILTRO_SITUACAO = e.target.value; renderPreventiva(); });
-$('prevFiltroOleo').addEventListener('change', e => { PREV_FILTRO_OLEO = e.target.value; renderPreventiva(); });
-$('prevClearFilterBtn').addEventListener('click', () => {
-  PREV_FILTRO_SITUACAO = ''; PREV_FILTRO_OLEO = '';
-  $('prevFiltroSituacao').value = ''; $('prevFiltroOleo').value = ''; $('prevSearch').value = '';
-  renderPreventiva();
-});
-$('prevReportBtn').addEventListener('click', () => { if(!temPermissao('ver_preventiva')){ alert('Sem permissão.'); return; } abrirRelatorioPreventiva(); });
-$('prevReportPrint').addEventListener('click', () => imprimirComTitulo(_nomeRelatorioPreventiva()));
-$('prevReportCsv').addEventListener('click', () => exportarTabelasCsv($('prevReportModal'), _nomeRelatorioPreventiva(), 'Relatorio_Preventiva'));
-$('prevReportClose').addEventListener('click', () => _fecharReportModal('prevReportModal'));
-$('prevReportModal').addEventListener('click', e => { if(e.target.id === 'prevReportModal') _fecharReportModal('prevReportModal'); });
-
-$('multiProcessosClose').addEventListener('click', () => $('multiProcessosModal').style.display = 'none');
-$('multiProcessosModal').addEventListener('click', e => { if(e.target.id === 'multiProcessosModal') $('multiProcessosModal').style.display = 'none'; });
-
-$('forcarConversaoCancelar').addEventListener('click', () => { $('forcarConversaoModal').style.display = 'none'; _conversaoPendenteId = null; });
-$('forcarConversaoModal').addEventListener('click', e => { if(e.target.id === 'forcarConversaoModal'){ $('forcarConversaoModal').style.display = 'none'; _conversaoPendenteId = null; } });
-$('forcarConversaoCriarParalelo').addEventListener('click', async () => {
-  if(!_conversaoPendenteId) return;
-  const btn = $('forcarConversaoCriarParalelo');
-  btn.disabled = true; btn.textContent = 'Convertendo…';
-  const r = await apiManut('forcarConversaoAgendamento', { idAgendamento: _conversaoPendenteId, paralelo: true });
-  btn.disabled = false; btn.textContent = 'Criar em paralelo mesmo assim';
-  if(!r.ok){ $('forcarConversaoErro').textContent = r.error || 'Erro'; $('forcarConversaoErro').style.display = 'block'; return; }
-  const idAntigo = _conversaoPendenteId;
-  $('forcarConversaoModal').style.display = 'none';
-  _conversaoPendenteId = null;
-  try{ sessionStorage.removeItem('deman_cache_manut_v6'); }catch(e){}
-  await loadDataManut();
-  mostrarSucesso({
-    titulo: 'Agendamento convertido!',
-    sub: 'Novo processo: ' + r.idNovo + ' (paralelo)',
-    resumo: [['ID agendamento', idAntigo], ['Novo processo Viatura', r.idNovo]],
-    mensagemWhats: ''
-  });
-});
-
-$('pf-busca').addEventListener('input', debounce(_handlePfBuscaInput, 120));
-$('pf-busca').addEventListener('focus', () => { if($('pf-busca').value.trim()) renderDropdownViaturas(); });
-$('pf-km').addEventListener('input', atualizarDicaKm);
-$('pf-cancel').addEventListener('click', () => { limparFormularioPreventiva(); showPrevTab('painel'); });
-$('pf-save').addEventListener('click', salvarPreventivaForm);
-document.addEventListener('click', e => {
-  const wrap = $('pf-busca-wrap'); if(!wrap) return;
-  if(!wrap.contains(e.target)) fecharDropdownViaturas();
-});
-
-$('pneus-busca').addEventListener('input', debounce(_handlePneusBuscaInput, 120));
-$('pneus-busca').addEventListener('focus', () => { if($('pneus-busca').value.trim()) renderDropdownPneus(); });
-$('pneus-cancel').addEventListener('click', () => {
-  _viaturaSelecionadaPneu = null;
-  $('pneus-busca').value = ''; $('pneus-info').style.display = 'none';
-  $('pneus-busca-dica').textContent = 'Selecione uma viatura para continuar.';
-  showPrevTab('painel');
-});
-$('pneus-save').addEventListener('click', salvarPneusForm);
-document.addEventListener('click', e => {
-  const wrap = $('pneus-busca-wrap'); if(!wrap) return;
-  if(!wrap.contains(e.target)) $('pneus-dropdown').classList.remove('open');
-});
-
-$('manutSearch').addEventListener('input', debounce(renderManut, 180));
-$('manutClearFilterBtn').addEventListener('click', () => { MANUT_FILTRO_STATUS = 'abertos'; MANUT_FILTRO_TIPO = ''; $('manutFiltroTipo').value = ''; $('manutSearch').value = ''; renderManut(); });
-$('manutFiltroTipo').addEventListener('change', e => { MANUT_FILTRO_TIPO = e.target.value; renderManut(); });
-$('mm-tipo').addEventListener('change', atualizarFormPorTipo);
-$('mm-save').addEventListener('click', salvarManut);
-$('mm-cancel').addEventListener('click', cancelarFormManut);
-$('mm-status').addEventListener('change', () => trocarCampoLocal('mm-local-wrap','mm-status',false));
-$('me-status').addEventListener('change', () => trocarCampoLocal('me-local-wrap','me-status',true, processoAtual ? processoAtual.tipo : undefined));
-$('mf-status').addEventListener('change', () => montarCampoLocalFinal());
-$('manutReportBtn').addEventListener('click', () => { if(!temPermissao('ver_manutencao')){ alert('Sem permissão.'); return; } abrirRelatorioManut(); });
-$('manutReportPrint').addEventListener('click', () => imprimirComTitulo(_nomeRelatorioManut()));
-$('manutReportCsv').addEventListener('click', () => exportarTabelasCsv($('manutReportModal'), _nomeRelatorioManut(), 'Relatorio_Movimentacao'));
-$('manutReportClose').addEventListener('click', () => _fecharReportModal('manutReportModal'));
-$('manutReportModal').addEventListener('click', e => { if(e.target.id === 'manutReportModal') _fecharReportModal('manutReportModal'); });
-const selStatusManutRep = $('manutReportStatus');
-if(selStatusManutRep){ selStatusManutRep.addEventListener('change', () => { manutRepStatusFiltro = selStatusManutRep.value; renderRelatorioManut(); }); }
-const selModeManutRep = $('manutReportMode');
-if(selModeManutRep){ selModeManutRep.addEventListener('change', () => renderRelatorioManut()); }
-const selMesManutRep = $('manutReportMonth');
-if(selMesManutRep){ selMesManutRep.addEventListener('change', () => renderRelatorioManut()); }
-$('sucessoVoltar').addEventListener('click', fecharSucesso);
-$('sucessoWhats').addEventListener('click', () => { if(_sucessoMensagemWhats) abrirWhatsApp(_sucessoMensagemWhats); });
-$('sucessoModal').addEventListener('click', e => { if(e.target.id === 'sucessoModal') fecharSucesso(); });
-
-document.addEventListener('keydown', e => {
-  if(e.key !== 'Escape') return;
-  if($('pf-dropdown') && $('pf-dropdown').classList.contains('open')){ fecharDropdownViaturas(); return; }
-  ['editModal','reportModal','manutReportModal','prevReportModal','actionModal','userModal','multiProcessosModal','forcarConversaoModal'].forEach(id => {
-    const el = $(id);
-    if(!el || el.style.display !== 'flex') return;
-    if(id === 'reportModal' || id === 'manutReportModal' || id === 'prevReportModal') _fecharReportModal(id);
-    else if(id === 'forcarConversaoModal'){ el.style.display = 'none'; _conversaoPendenteId = null; }
-    else el.style.display = 'none';
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════════════
-// START APP
-// ═══════════════════════════════════════════════════════════════════════════
-// Sessão salva no aparelho: confere no servidor o perfil/permissões ATUAIS (podem ter mudado
-// desde o login) e se a conta continua ativa. Sessão inválida é tratada em apiCall (volta ao login).
-async function atualizarPerfilSessao(){
-  try{
-    const r = await apiOS('perfil', {}, { semRetry:true, timeout:25000 });
-    if(!r || !r.ok) return;
-    const novo = {
-      deman_user_nome: r.nome || currentLogin,
-      deman_user_perfil: r.perfil || 'view',
-      deman_user_permissoes: JSON.stringify(r.permissoes || {})
-    };
-    const mudou = novo.deman_user_nome !== currentUser || novo.deman_user_perfil !== currentPerfil ||
-                  novo.deman_user_permissoes !== JSON.stringify(currentPermissoes || {});
-    if(!mudou) return;
-    const store = sessionStorage.getItem('deman_auth') ? sessionStorage : localStorage;
-    Object.keys(novo).forEach(k => { try{ store.setItem(k, novo[k]); }catch(e){} });
-    location.reload();
-  }catch(e){}
-}
-
-function startApp(){
-  hideLogin(); $('app').classList.add('is-ready'); syncInternetTime();
-  currentUser = authGet('deman_user_nome') || '';
-  currentPerfil = authGet('deman_user_perfil') || 'view';
-  currentLogin = authGet('deman_user_login') || '';
-  try{ currentPermissoes = JSON.parse(authGet('deman_user_permissoes') || '{}'); }catch(e){ currentPermissoes = {}; }
-  $('currentUserName').textContent = currentUser || '—';
-  const perfilEl = $('currentUserPerfil');
-  if(perfilEl){ perfilEl.textContent = isAdmin() ? 'ADMIN' : 'VISUALIZAÇÃO'; perfilEl.className = 'badge-perfil ' + (isAdmin() ? 'admin' : 'view'); perfilEl.style.display = 'inline-block'; }
-  try{ if(localStorage.getItem('deman_sidebar_collapsed') === '1' && !isMobile()) $('app').classList.add('sidebar-collapsed'); }catch(e){}
-  renderPermissoesNoModal(); aplicarPermissoesUI();
-  limparFormManut();
-  if(carregarCache() && temPermissao('ver_viaturas')){ renderViaturas(); }
-  if(temPermissao('ver_os')) loadDataOS();
-  if(temPermissao('ver_viaturas')) loadDataViaturas();
-  if(temPermissao('ver_manutencao')) loadDataManut();
-  if(temPermissao('ver_preventiva')){
-    loadDataPreventiva();
-    if(temPermissao('prev_editar_km')) loadListaCompletaPreventiva();
-  }
-  showView('home');
-  iniciarPolling();
-}
-
-function setFormModo(modo){
-  modoManutForm = modo;
-  $('formCriar').style.display = (modo === 'criar') ? '' : 'none';
-  $('formEvento').style.display = (modo === 'evento') ? '' : 'none';
-  $('formFinalizar').style.display = (modo === 'finalizar') ? '' : 'none';
-  if(modo === 'criar'){
-    $('manutFormTitle').textContent = '🛠 Nova entrada';
-    $('manutFormHelp').innerHTML = 'Escolha o tipo (Viatura, Outro ou Agendamento) e preencha os dados.';
-    $('procInfoBox').style.display = 'none';
-    $('mm-delete').style.display = 'none';
-    $('mm-save').textContent = 'Criar processo';
-  } else if(modo === 'evento'){
-    $('manutFormTitle').textContent = '📝 Adicionar evento';
-    $('manutFormHelp').innerHTML = 'Adicione uma movimentação ou observação a este processo.';
-    $('mm-delete').style.display = 'none';
-    $('mm-save').textContent = 'Salvar evento';
-  } else if(modo === 'finalizar'){
-    $('manutFormTitle').textContent = '✅ Finalizar processo';
-    $('manutFormHelp').innerHTML = 'Ao finalizar, o processo é encerrado.';
-    $('mm-delete').style.display = 'none';
-    $('mm-save').textContent = 'Finalizar';
-  }
-}
-
-function atualizarFormPorTipo(){
-  const tipo = $('mm-tipo').value;
-  const lblV = $('mm-viatura-label');
-  const inpV = $('mm-viatura');
-  const wrapLocal = $('mm-local-wrap');
-  const lblStatus = $('mm-status-label');
-  const lblEntrada = $('mm-entrada-label');
-  const lblDataAg = $('mm-data-ag-label');
-  const lblHoraAg = $('mm-hora-ag-label');
-
-  if(!tipo){
-    if(lblV) lblV.childNodes[0].nodeValue = 'Viatura';
-    if(inpV) inpV.placeholder = 'ex: ABT-17';
-    if(lblStatus) lblStatus.style.display = '';
-    if(lblEntrada) lblEntrada.style.display = '';
-    if(lblDataAg) lblDataAg.style.display = 'none';
-    if(lblHoraAg) lblHoraAg.style.display = 'none';
-    return;
-  }
-
-  if(tipo === TIPO_AGENDAMENTO){
-    if(lblV) lblV.childNodes[0].nodeValue = 'Viatura';
-    if(inpV) inpV.placeholder = 'ex: ABT-17';
-    if(lblStatus) lblStatus.style.display = 'none';
-    if(lblEntrada) lblEntrada.style.display = 'none';
-    if(lblDataAg) lblDataAg.style.display = '';
-    if(lblHoraAg) lblHoraAg.style.display = '';
-    wrapLocal.innerHTML = _htmlInputLocal('mm-local', lerLocalForm('mm-local-wrap'));
-    const dt = new Date(); dt.setDate(dt.getDate() + 7);
-    const pad = n => String(n).padStart(2,'0');
-    $('mm-data-ag').value = dt.getFullYear() + '-' + pad(dt.getMonth()+1) + '-' + pad(dt.getDate());
-    if(!$('mm-hora-ag').value) $('mm-hora-ag').value = '08:00';
-    return;
-  }
-
-  if(lblDataAg) lblDataAg.style.display = 'none';
-  if(lblHoraAg) lblHoraAg.style.display = 'none';
-  if(lblStatus) lblStatus.style.display = '';
-  if(lblEntrada) lblEntrada.style.display = '';
-
-  if(tipo === TIPO_OUTRO){
-    if(lblV) lblV.childNodes[0].nodeValue = 'Descrição do item';
-    if(inpV) inpV.placeholder = 'ex: Cilindro de ar, Bomba, Peça X…';
-    montarCampoLocal('mm-local-wrap', lerLocalForm('mm-local-wrap'), $('mm-status').value, false, TIPO_OUTRO);
-  } else {
-    if(lblV) lblV.childNodes[0].nodeValue = 'Viatura';
-    if(inpV) inpV.placeholder = 'ex: ABT-17';
-    montarCampoLocal('mm-local-wrap', lerLocalForm('mm-local-wrap'), $('mm-status').value, false);
-  }
-}
-
-async function salvarCriarManut(){
-  const err = $('mm-error'); const btn = $('mm-save'); err.style.display = 'none'; err.textContent = '';
-  const tipo       = $('mm-tipo').value;
-  const viatura    = $('mm-viatura').value.trim().toUpperCase();
-  const local      = lerLocalForm('mm-local-wrap');
-  const solicitante= $('mm-solicitante').value.trim();
-  const informante = $('mm-informante').value.trim();
-  const detalhes   = $('mm-detalhes').value.trim();
-
-  if(!tipo){ err.textContent = 'Selecione o tipo.'; err.style.display='block'; return; }
-  if(!viatura){ err.textContent = tipo === TIPO_OUTRO ? 'Informe a descrição.' : 'Informe a viatura.'; err.style.display='block'; return; }
-  if(!informante){ err.textContent = 'Informe o informante.'; err.style.display='block'; return; }
-
-  let payload = { tipo, viatura, local, solicitante, informante, detalhes };
-
-  if(tipo === TIPO_AGENDAMENTO){
-    const dataAg = $('mm-data-ag').value;
-    const horaAg = $('mm-hora-ag').value || '08:00';
-    if(!dataAg){ err.textContent = 'Informe a data agendada.'; err.style.display='block'; return; }
-    payload.dataAgendada = dataAg;
-    payload.horaAgendada = horaAg;
-  } else {
-    const status  = $('mm-status').value;
-    const entrada = $('mm-entrada').value;
-    if(!entrada){ err.textContent = 'Informe a data de entrada.'; err.style.display='block'; return; }
-    payload.status = status;
-    payload.entrada = entrada;
-  }
-
-  btn.disabled = true; btn.textContent = 'Salvando…';
-  let r;
-  try {
-    r = await apiManut('criarProcesso', payload);
-  } catch(e){
-    err.textContent = 'Erro inesperado: ' + (e.message || e);
-    err.style.display = 'block';
-    return;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Criar processo';
-  }
-  if(!r || !r.ok){
-    err.textContent = (r && r.error) || 'Erro ao salvar.';
-    err.style.display = 'block';
-    return;
-  }
-
-  try{ sessionStorage.removeItem('deman_cache_manut_v6'); }catch(e){}
-  await loadDataManut();
-
-  const grupos = agruparPorProcesso();
-  const procCriado = grupos[r.id];
-
-  if(tipo === TIPO_AGENDAMENTO){
-    const dtAg = parseDataManut(payload.dataAgendada + ' ' + payload.horaAgendada);
-    const dtAgStr = dtAg ? dtAg.toLocaleString('pt-BR', {day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}) : (payload.dataAgendada + ' ' + payload.horaAgendada);
-    mostrarSucesso({
-      titulo: 'Agendamento criado!',
-      sub: 'ID: ' + r.id + ' · ' + dtAgStr,
-      resumo: [
-        ['Tipo', TIPO_AGENDAMENTO],
-        ['ID', r.id],
-        ['Viatura', viatura],
-        ['Data/hora agendada', dtAgStr],
-        ['Local', local || '—'],
-        ['Informante', informante]
-      ],
-      mensagemWhats: ''
-    });
-  } else {
-    const status = payload.status;
-    const resumo = [
-      ['Tipo', tipo], ['ID', r.id],
-      [tipo === TIPO_OUTRO ? 'Item' : 'Viatura', viatura],
-      ['Status', statusLabelManut(status)],
-      ['Local', local || '—'],
-      ['Entrada', payload.entrada]
-    ];
-    if(payload.processosAbertosAntes) resumo.push(['Paralelos', payload.processosAbertosAntes + ' processo(s) já aberto(s)']);
-    if(solicitante) resumo.push(['Solicitante', solicitante]);
-    resumo.push(['Informante', informante]);
-    const mensagem = procCriado ? montarMensagemEntrada(procCriado) : '';
-    mostrarSucesso({ titulo: 'Processo criado!', sub: 'ID: ' + r.id, resumo: resumo, mensagemWhats: mensagem });
-  }
-  limparFormManut();
-}
-
-function abrirFormEvento(p){
-  if(!temPermissao('manut_editar')){ alert('Sem permissão.'); return; }
-  processoAtual = p;
-  setFormModo('evento');
-  preencherProcInfoBox(p);
-  const tipoProc = p.tipo || TIPO_VIATURA;
-  if(tipoProc === TIPO_AGENDAMENTO){
-    $('me-tipo').value = 'Observação';
-    $('me-tipo').querySelector('option[value="Movimentação"]').disabled = true;
-  } else {
-    $('me-tipo').value = 'Movimentação';
-    $('me-tipo').querySelector('option[value="Movimentação"]').disabled = false;
-  }
-  $('me-data').value = agoraDatetimeLocal();
-  $('me-status').value = '';
-  montarCampoLocal('me-local-wrap', p.ultimo ? p.ultimo.local : '', $('me-status').value, true, tipoProc);
-  $('me-solicitante').value = p.solicitante || (p.entrada ? p.entrada.solicitante : '');
-  $('me-informante').value = '';
-  $('me-detalhes').value = '';
-  $('mm-error').style.display = 'none'; $('mm-error').textContent = '';
-  showView('manutencao'); showManutTab('novo');
-}
-
-function limparFormManut(){
-  processoAtual = null;
-  setFormModo('criar');
-  $('mm-tipo').value = '';
-  $('mm-tipo').disabled = false;
-  $('mm-viatura').value = ''; $('mm-viatura').disabled = false;
-  $('mm-status').value = 'Em Manutenção'; $('mm-status').disabled = false;
-  $('mm-entrada').value = agoraDatetimeLocal(); $('mm-entrada').disabled = false;
-  $('mm-data-ag').value = ''; $('mm-hora-ag').value = '08:00';
-  montarCampoLocal('mm-local-wrap', '', $('mm-status').value, false);
-  atualizarFormPorTipo();
-  $('mm-solicitante').value = ''; $('mm-solicitante').disabled = false;
-  $('mm-informante').value = ''; $('mm-informante').disabled = false;
-  $('mm-detalhes').value = ''; $('mm-detalhes').disabled = false;
-
-  $('me-tipo').value = 'Movimentação';
-  $('me-data').value = agoraDatetimeLocal();
-  $('me-status').value = '';
-  montarCampoLocal('me-local-wrap', '', '', true);
-  $('me-solicitante').value = '';
-  $('me-informante').value = '';
-  $('me-detalhes').value = '';
-
-  $('mf-data').value = agoraDatetimeLocal();
-  $('mf-status').value = 'Ativa';
-  $('mf-local-wrap').innerHTML = '';
-  montarCampoLocalFinal();
-  $('mf-informante').value = '';
-  $('mf-detalhes').value = '';
-
-  $('mm-error').style.display = 'none'; $('mm-error').textContent = '';
-  $('procInfoBox').style.display = 'none';
-}
-
-function preencherProcInfoBox(p){
-  const inf = p.entrada ? p.entrada.informante : '';
-  const det = p.entrada ? p.entrada.detalhes : '';
-  const tipo = p.tipo || TIPO_VIATURA;
-  const labelItem = tipo === TIPO_OUTRO ? 'Item' : 'Viatura';
-  const solicitante = p.solicitante || (p.entrada ? p.entrada.solicitante : '');
-  $('procInfoBox').innerHTML = `
-    <div class="row"><span>Tipo</span><b>${escapeHtml(tipo)}</b></div>
-    <div class="row"><span>Processo</span><b>${escapeHtml(p.id)}</b></div>
-    <div class="row"><span>${labelItem}</span><b>${escapeHtml(p.viatura)}</b></div>
-    <div class="row"><span>Entrada</span><b>${escapeHtml(p.entrada ? p.entrada.data : '—')}</b></div>
-    <div class="row"><span>Local</span><b>${escapeHtml(p.entrada ? p.entrada.local : '—')}</b></div>
-    ${solicitante ? `<div class="row"><span>Solicitante</span><b>${escapeHtml(solicitante)}</b></div>` : ''}
-    <div class="row"><span>Informante</span><b>${escapeHtml(inf || '—')}</b></div>
-    ${det ? `<div class="row"><span>Detalhes</span><b style="text-align:right;max-width:65%;">${escapeHtml(det)}</b></div>` : ''}
-  `;
-  $('procInfoBox').style.display = '';
-}
-
-function agoraDatetimeLocal(){
-  const agora = new Date(); const pad = n => String(n).padStart(2,'0');
-  return `${agora.getFullYear()}-${pad(agora.getMonth()+1)}-${pad(agora.getDate())}T${pad(agora.getHours())}:${pad(agora.getMinutes())}`;
-}
-
-function showManutTab(name){
-  if(name !== 'registros' && name !== 'novo') return;
-  if(name === 'novo' && !temPermissao('manut_criar')) name = 'registros';
-  activeManutTab = name;
-  document.querySelectorAll('#sidebarSubMov .sidebar-sublink').forEach(b => b.classList.toggle('active', b.dataset.manutTab === name));
-  $('manutPanel-registros').classList.toggle('active', name === 'registros');
-  $('manutPanel-novo').classList.toggle('active', name === 'novo');
-  setSidebarMovExpanded(true);
-  window.scrollTo(0, 0);
-  if(name === 'novo' && modoManutForm === 'criar') setTimeout(() => $('mm-tipo').focus({ preventScroll: true }), 60);
-}
-
-async function salvarManut(){
-  if(modoManutForm === 'criar') return salvarCriarManut();
-  if(modoManutForm === 'evento') return salvarEventoManut();
-  if(modoManutForm === 'finalizar') return salvarFinalizarManut();
-}
-
-// Pergunta se o evento pertence ao processo ou é um novo (e, nesse caso, se o antigo já foi concluído).
-// Resolve com { acao:'parte' } | { acao:'cancelar' } | { acao:'novo', finalizar, dataFim, statusFinal }.
-function perguntarEventoProcesso(p, dataEvento){
-  return new Promise(resolve => {
-    const modal = $('eventoDecisaoModal');
-    const rotulo = (p.tipo === TIPO_OUTRO) ? 'Item' : 'Viatura';
-    const resumo = `<b>${escapeHtml(p.id)}</b> · ${rotulo} <b>${escapeHtml(p.viatura)}</b><br>Aberto em ${escapeHtml(p.entrada ? p.entrada.data : '—')}`;
-    $('ed-resumo').innerHTML = resumo;
-    $('ed-resumo2').innerHTML = resumo;
-    $('ed-data-fim').value = dataEvento || agoraDatetimeLocal();
-    $('ed-status-final').value = 'Ativa';
-    $('ed-step1').style.display = ''; $('ed-step2').style.display = 'none';
-    modal.style.display = 'flex';
-    const fechar = res => { modal.style.display = 'none'; resolve(res); };
-    $('ed-parte').onclick    = () => fechar({ acao:'parte' });
-    $('ed-cancelar').onclick = () => fechar({ acao:'cancelar' });
-    $('ed-novo').onclick     = () => { $('ed-step1').style.display = 'none'; $('ed-step2').style.display = ''; };
-    $('ed-voltar').onclick   = () => { $('ed-step2').style.display = 'none'; $('ed-step1').style.display = ''; };
-    $('ed-nao').onclick      = () => fechar({ acao:'novo', finalizar:false });
-    $('ed-sim').onclick      = () => {
-      const dfim = $('ed-data-fim').value;
-      if(!dfim){ alert('Informe a data da conclusão do processo anterior.'); return; }
-      fechar({ acao:'novo', finalizar:true, dataFim:dfim, statusFinal:$('ed-status-final').value });
-    };
-  });
-}
-
-// O evento digitado vira a ENTRADA de um novo processo (finalizando o antigo, se já concluído).
-async function salvarEventoComoNovoProcesso(escolha, f){
-  const err = $('mm-error'); const btn = $('mm-save');
-  const antigo = processoAtual; const procId = antigo.id; const tipo = antigo.tipo || TIPO_VIATURA;
-  const statusNovo = f.status || 'Em Manutenção';
-  btn.disabled = true; btn.textContent = 'Salvando…';
-  let r;
-  try {
-    r = await apiManut('encerrarEAbrirProcesso', {
-      idAntigo: procId,
-      finalizarAntigo: escolha.finalizar === true,
-      dataFimAntigo: escolha.dataFim || '',
-      statusFinalAntigo: escolha.statusFinal || 'Ativa',
-      status: statusNovo,
-      entrada: f.data,
-      local: f.local,
-      solicitante: f.solicitante,
-      informante: f.informante,
-      detalhes: f.detalhes
-    }, { semRetry:true });
-  } catch(e){
-    err.textContent = 'Erro inesperado: ' + (e.message || e);
-    err.style.display = 'block';
-    return;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Salvar evento';
-  }
-  if(!r || !r.ok){ err.textContent = (r && r.error) || 'Erro ao salvar.'; err.style.display = 'block'; return; }
-  try{ sessionStorage.removeItem('deman_cache_manut_v6'); }catch(e){}
-  await loadDataManut();
-  const grupos = agruparPorProcesso();
-  const procCriado = grupos[r.id];
-  const resumo = [
-    ['Novo processo', r.id],
-    [tipo === TIPO_OUTRO ? 'Item' : 'Viatura', antigo.viatura],
-    ['Status', statusLabelManut(statusNovo)],
-    ['Local', f.local || '—'],
-    ['Entrada', f.data]
-  ];
-  if(escolha.finalizar){
-    resumo.push(['Processo anterior', procId + ' finalizado' + (r.diasAntigo != null ? ' (' + r.diasAntigo + 'd)' : '')]);
-  } else {
-    resumo.push(['⚠️ Atenção', 'O processo ' + procId + ' continua aberto']);
-  }
-  if(f.solicitante) resumo.push(['Solicitante', f.solicitante]);
-  resumo.push(['Informante', f.informante]);
-  const mensagem = procCriado ? montarMensagemEntrada(procCriado) : '';
-  mostrarSucesso({ titulo: 'Novo processo criado!', sub: 'ID: ' + r.id, resumo: resumo, mensagemWhats: mensagem });
-  limparFormManut();
-}
-
-async function salvarEventoManut(){
-  if(!processoAtual) return;
-  const err = $('mm-error'); const btn = $('mm-save'); err.style.display = 'none'; err.textContent = '';
-  const tipo       = $('me-tipo').value;
-  const data       = $('me-data').value;
-  const status     = $('me-status').value;
-  const local      = lerLocalForm('me-local-wrap');
-  const solicitante= $('me-solicitante').value.trim();
-  const informante = $('me-informante').value.trim();
-  const detalhes   = $('me-detalhes').value.trim();
-  if(!data){ err.textContent = 'Informe a data.'; err.style.display='block'; return; }
-  if(!informante){ err.textContent = 'Informe o informante.'; err.style.display='block'; return; }
-  if((processoAtual.tipo || TIPO_VIATURA) !== TIPO_AGENDAMENTO){
-    const escolha = await perguntarEventoProcesso(processoAtual, data);
-    if(escolha.acao === 'cancelar') return;
-    if(escolha.acao === 'novo') return salvarEventoComoNovoProcesso(escolha, { data, status, local, solicitante, informante, detalhes });
-  }
-  btn.disabled = true; btn.textContent = 'Salvando…';
-  const procId = processoAtual.id;
-  let r;
-  try {
-    r = await apiManut('adicionarEvento', { 
-      id: procId, 
-      evento: tipo, 
-      tipo: tipo, 
-      tipoEvento: tipo, 
-      data: data, 
-      dataEvento: data, 
-      status, 
-      local, 
-      solicitante, 
-      informante, 
-      detalhes 
-    });
-  } catch(e){
-    err.textContent = 'Erro inesperado: ' + (e.message || e);
-    err.style.display = 'block';
-    return;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Salvar evento';
-  }
-  if(!r || !r.ok){ err.textContent = (r && r.error) || 'Erro ao salvar.'; err.style.display = 'block'; return; }
-  _ultimoEventoAdicionado[procId] = Date.now();
-  _persistirDesfazer();
-  try{ sessionStorage.removeItem('deman_cache_manut_v6'); }catch(e){}
-  await loadDataManut();
-  limparFormManut();
-  showManutTab('registros');
-  window.scrollTo(0, 0);
-}
-
-async function salvarFinalizarManut(){
-  if(!processoAtual) return;
-  const err = $('mm-error'); const btn = $('mm-save'); err.style.display = 'none'; err.textContent = '';
-  const dataFim     = $('mf-data').value;
-  const statusFinal = $('mf-status').value;
-  const local       = lerLocalForm('mf-local-wrap');
-  const informante  = $('mf-informante').value.trim();
-  const detalhes    = $('mf-detalhes').value.trim();
-  if(!dataFim){ err.textContent = 'Informe a data final.'; err.style.display='block'; return; }
-  if(!informante){ err.textContent = 'Informe o informante.'; err.style.display='block'; return; }
-  if(!detalhes){ if(!confirm('Sem descrição do que foi feito. Continuar mesmo assim?')) return; }
-  btn.disabled = true; btn.textContent = 'Salvando…';
-  const procId = processoAtual.id;
-  let r;
-  try {
-    r = await apiManut('finalizarProcesso', { id: procId, statusFinal, dataFim, local, informante, detalhes });
-  } catch(e){
-    err.textContent = 'Erro inesperado: ' + (e.message || e);
-    err.style.display = 'block';
-    return;
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Finalizar';
-  }
-  if(!r || !r.ok){ err.textContent = (r && r.error) || 'Erro ao finalizar.'; err.style.display = 'block'; return; }
-  try{ sessionStorage.removeItem('deman_cache_manut_v6'); }catch(e){}
-  await loadDataManut();
-  const grupos = agruparPorProcesso();
-  const procAtualizado = grupos[procId];
-  const mensagem = procAtualizado ? montarMensagemFinalizacao(procAtualizado) : '';
-  const dataFimBR = dataFim.split('T')[0].split('-').reverse().join('/');
-  const dias = r.dias != null ? r.dias : 0;
-  const localFinal = r.localUsado || local || '—';
-  const outrosAbertos = Array.isArray(r.outrosAbertos) ? r.outrosAbertos : [];
-  const resumo = [
-    ['Tipo', processoAtual.tipo || TIPO_VIATURA],
-    ['ID', procId],
-    [(processoAtual.tipo === TIPO_OUTRO) ? 'Item' : 'Viatura', processoAtual.viatura],
-    ['Status final', statusLabelManut(statusFinal)],
-    ['Local', localFinal],
-    ['Saída', dataFimBR],
-    ['Dias baixada/manutenção', dias + 'd'],
-    ['Informante', informante]
-  ];
-  if(outrosAbertos.length > 0){
-    resumo.push(['⚠️ Atenção', outrosAbertos.length + ' outro(s) processo(s) aberto(s) para esta viatura']);
-  }
-  mostrarSucesso({ titulo: 'Processo finalizado!', sub: 'ID: ' + procId, resumo: resumo, mensagemWhats: mensagem });
-  limparFormManut();
-}
-
-function abrirFormFinalizar(p){
-  if(!temPermissao('manut_editar')){ alert('Sem permissão.'); return; }
-  if(p.tipo === TIPO_AGENDAMENTO){ alert('Agendamentos não podem ser finalizados manualmente. Eles convertem automaticamente ou via botão "Converter agora".'); return; }
-  processoAtual = p;
-  setFormModo('finalizar');
-  preencherProcInfoBox(p);
-  $('mf-data').value = agoraDatetimeLocal();
-  $('mf-status').value = 'Ativa';
-  $('mf-local-wrap').innerHTML = '';
-  montarCampoLocalFinal();
-  $('mf-informante').value = p.entrada ? p.entrada.informante : '';
-  $('mf-detalhes').value = '';
-  $('mm-error').style.display = 'none'; $('mm-error').textContent = '';
-  showView('manutencao'); showManutTab('novo');
-}
-
-function cancelarFormManut(){
-  let temDados = false;
-  if(modoManutForm === 'criar'){
-    temDados = $('mm-tipo').value !== '' || $('mm-viatura').value.trim() !== '' || lerLocalForm('mm-local-wrap') !== '' || $('mm-solicitante').value.trim() !== '' || $('mm-informante').value.trim() !== '' || $('mm-detalhes').value.trim() !== '';
-  } else if(modoManutForm === 'evento'){
-    temDados = $('me-detalhes').value.trim() !== '' || $('me-informante').value.trim() !== '';
-  } else if(modoManutForm === 'finalizar'){
-    temDados = $('mf-detalhes').value.trim() !== '' || $('mf-informante').value.trim() !== '';
-  }
-  if(temDados && !confirm('Descartar o que foi digitado?')) return;
-  limparFormManut();
-  showManutTab('registros');
-  window.scrollTo(0, 0);
-}
-
-let _sucessoMensagemWhats = '';
-function mostrarSucesso({ titulo, sub, resumo, mensagemWhats }){
-  $('sucessoTitulo').textContent = titulo; $('sucessoSub').textContent = sub;
-  $('sucessoResumo').innerHTML = resumo.map(([k, v]) => `<div class="resumo-row"><span>${escapeHtml(k)}</span><b>${escapeHtml(v)}</b></div>`).join('');
-  _sucessoMensagemWhats = mensagemWhats || '';
-  const btnWhats = $('sucessoWhats');
-  if(btnWhats) btnWhats.style.display = _sucessoMensagemWhats ? '' : 'none';
-  $('sucessoModal').style.display = 'flex';
-}
-function fecharSucesso(){
-  $('sucessoModal').style.display = 'none';
-  _sucessoMensagemWhats = '';
-  limparFormManut();
-  showManutTab('registros');
-  window.scrollTo(0, 0);
-}
-
-function abrirWhatsApp(texto) {
-  const textoCodificado = encodeURIComponent(texto);
-  const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-  if (isMobile) {
-    window.location.href = `whatsapp://send?text=${textoCodificado}`;
-  } else {
-    window.open(`https://web.whatsapp.com/send?text=${textoCodificado}`, '_blank');
-  }
-}
-function normalizarEventoParaMensagem(e){
-  return { tipo: e.evento || e.tipo || '', data: e.data || '', status: e.status || '', local: e.local || '', informante: e.informante || '', detalhes: e.detalhes || '', dias: e.dias || '' };
-}
-function normalizarProcessoParaMensagem(p){
-  if(!p) return { id:'', viatura:'', status:'', local:'', entrada:'', informanteEntrada:'', saida:'', informanteSaida:'', dias:'', detalhes:'', eventos:[], solicitante:'' };
-  if(Array.isArray(p.eventos) && p.eventos.length > 0){
-    const entrada = p.eventos.find(e => { const ev = normalizeStr(e.evento || e.tipo); return ev.indexOf('entrada') !== -1 || ev.indexOf('agend') !== -1; }) || p.eventos[0];
-    const finalizacao = p.eventos.find(e => normalizeStr(e.evento || e.tipo).indexOf('finaliz') !== -1) || null;
-    const ultimo = p.eventos[p.eventos.length - 1];
-    return {
-      id: p.id || '', viatura: p.viatura || '',
-      status: ultimo ? (ultimo.status || '') : '',
-      local: ultimo ? (ultimo.local || '') : '',
-      entrada: entrada ? (entrada.data || '') : '',
-      informanteEntrada: entrada ? (entrada.informante || '') : '',
-      solicitante: (p.solicitante || (entrada ? entrada.solicitante : '')) || '',
-      saida: finalizacao ? (finalizacao.data || '') : '',
-      informanteSaida: finalizacao ? (finalizacao.informante || '') : '',
-      dias: finalizacao ? (finalizacao.dias || '') : '',
-      detalhes: finalizacao ? (finalizacao.detalhes || '') : '',
-      eventos: p.eventos.map(normalizarEventoParaMensagem)
-    };
-  }
-  return { id: p.id || '', viatura: p.viatura || '', status: p.status || '', local: p.local || '', entrada: typeof p.entrada === 'string' ? p.entrada : '', informanteEntrada: p.informanteEntrada || '', solicitante: p.solicitante || '', saida: p.saida || '', informanteSaida: p.informanteSaida || '', dias: p.dias || '', detalhes: p.detalhes || '', eventos: Array.isArray(p.eventos) ? p.eventos.map(normalizarEventoParaMensagem) : [] };
-}
-function montarBlocoEvento(ev){
-  const linhas = [];
-  linhas.push(iconeEvento(ev.tipo) + ' *' + (ev.tipo || 'Evento') + '* · ' + (ev.data || '—'));
-  if(ev.status) linhas.push('Status: ' + statusLabelManut(ev.status));
-  if(ev.local) linhas.push('Local: ' + ev.local);
-  if(ev.informante) linhas.push('Informante: ' + ev.informante);
-  if(ev.detalhes) linhas.push('Descrição: ' + ev.detalhes);
-  return linhas.join('\n');
-}
-function montarMensagemEntrada(p){
-  const proc = normalizarProcessoParaMensagem(p);
-  const tipo = p.tipo || TIPO_VIATURA;
-  const labelItem = tipo === TIPO_OUTRO ? 'Item' : 'Viatura';
-  const linhas = [];
-  linhas.push(tipo === TIPO_AGENDAMENTO ? '📅 *AGENDAMENTO* · ' + proc.id : '🛠 *NOVA MOVIMENTAÇÃO* · ' + proc.id);
-  linhas.push('');
-  linhas.push('*Tipo:* ' + tipo);
-  linhas.push('*' + labelItem + ':* ' + proc.viatura);
-  linhas.push('*Status:* ' + statusLabelManut(proc.status));
-  linhas.push('*Local:* ' + (proc.local || '—'));
-  linhas.push('*Entrada:* ' + (proc.entrada || '—'));
-  if(proc.solicitante) linhas.push('*Solicitante:* ' + proc.solicitante);
-  if(proc.informanteEntrada) linhas.push('*Informante:* ' + proc.informanteEntrada);
-  proc.eventos.forEach(ev => { linhas.push(''); linhas.push(montarBlocoEvento(ev)); });
-  linhas.push('');
-  linhas.push('_Registrado por: ' + (currentUser || 'DEMAN') + '_');
-  linhas.push('_DEMAN · ' + new Date().toLocaleString('pt-BR') + '_');
-  return linhas.join('\n');
-}
-function montarMensagemFinalizacao(p){
-  const proc = normalizarProcessoParaMensagem(p);
-  const tipo = p.tipo || TIPO_VIATURA;
-  const labelItem = tipo === TIPO_OUTRO ? 'Item' : 'Viatura';
-  const linhas = [];
-  linhas.push('✅ *FINALIZAÇÃO DA MOVIMENTAÇÃO* · ' + proc.id);
-  linhas.push('');
-  linhas.push('*Tipo:* ' + tipo);
-  linhas.push('*' + labelItem + ':* ' + proc.viatura);
-  if(proc.solicitante) linhas.push('*Solicitante:* ' + proc.solicitante);
-  linhas.push('*Status final:* ' + statusLabelManut(proc.status));
-  linhas.push('*Local final:* ' + (proc.local || '—'));
-  linhas.push('*Entrada:* ' + (proc.entrada || '—'));
-  linhas.push('*Saída:* ' + (proc.saida || '—'));
-  linhas.push('*Dias:* ' + (proc.dias || '—'));
-  proc.eventos.forEach(ev => { linhas.push(''); linhas.push(montarBlocoEvento(ev)); });
-  linhas.push('');
-  linhas.push('_Registrado por: ' + (currentUser || 'DEMAN') + '_');
-  linhas.push('_DEMAN · ' + new Date().toLocaleString('pt-BR') + '_');
-  return linhas.join('\n');
-}
-
-if(isLoggedIn()){
-  currentToken = authGet('deman_token') || '';
-  currentLogin = authGet('deman_user_login') || '';
-  currentUser = authGet('deman_user_nome') || '';
-  currentPerfil = authGet('deman_user_perfil') || 'view';
-  try{ currentPermissoes = JSON.parse(authGet('deman_user_permissoes') || '{}'); }catch(e){ currentPermissoes = {}; }
-  startApp();
-  atualizarPerfilSessao();
-} else {
-  showLogin();
-  if(window._sessaoExpiradaNoBoot){
-    const e = $('loginError');
-    if(e){ e.textContent = 'Sua sessão terminou. Entre novamente.'; e.style.display = 'block'; }
-  }
-}
-bindPasswordToggles();
-(function(){
-  const v = $('appVersao');
-  if(v) v.textContent = 'v' + APP_VERSAO + (AMBIENTE === 'teste' ? ' · TESTE' : '');
-  if(AMBIENTE === 'teste'){ const b = document.createElement('div'); b.id = 'ambienteTeste'; b.textContent = 'AMBIENTE DE TESTE'; document.body.appendChild(b); }
-})();
-(function(){
-  const k = $('loginKeep'), wrap = $('loginKeepWrap'), hint = $('loginKeepHint');
-  if(!k) return;
-  const movel = ehDispositivoMovel();
-  if(movel){ k.checked = true; }                                     // celular: já vem marcado
-  else { k.checked = false; if(wrap) wrap.style.display = 'none'; } // computador: sem a opção
-  const atualizarHint = () => {
-    if(!hint) return;
-    hint.textContent = !movel ? 'A sessão dura 12 horas; depois é preciso entrar novamente.'
-                     : (k.checked ? 'Você continua conectado até clicar em Sair.' : 'A sessão dura 12 horas.');
-  };
-  k.addEventListener('change', atualizarHint);
-  atualizarHint();
-})();
+  else { app.classList.toggle('sidebar
