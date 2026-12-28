@@ -1,4 +1,3 @@
-// ═══════════════════════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════
 const AMBIENTES = {
@@ -1015,7 +1014,8 @@ function abrirRelatorioOS(){
   _abrirReportModal('reportModal');
 }
 
-const edStageSel = $('ed-stage'); edStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
+const afStageSel = $('af-stage');
+if(afStageSel) afStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
 
 function atualizarCascataOrcada(prefixo){
   const selOrc = $(prefixo + '-orcada'); if(!selOrc) return;
@@ -1027,11 +1027,11 @@ function atualizarCascataOrcada(prefixo){
   const inpQtd = $(prefixo + '-qtd-dist'); if(inpQtd){ inpQtd.style.display = distSim ? '' : 'none'; if(!distSim) inpQtd.value = ''; }
   const lblQtd = $(prefixo + '-qtd-dist-label'); if(lblQtd) lblQtd.style.display = distSim ? '' : 'none';
 }
-$('af-orcada').addEventListener('change', () => atualizarCascataOrcada('af'));
-$('af-distribuida').addEventListener('change', () => atualizarCascataOrcada('af'));
-$('ed-orcada').addEventListener('change', () => atualizarCascataOrcada('ed'));
-$('ed-distribuida').addEventListener('change', () => atualizarCascataOrcada('ed'));
-
+[['af-orcada','af'],['af-distribuida','af'],['ed-orcada','ed'],['ed-distribuida','ed']]
+  .forEach(([id, pfx]) => {
+    const el = $(id);
+    if(el) el.addEventListener('change', () => atualizarCascataOrcada(pfx));
+  });
 function openEditModal(recordId){
   if(!temPermissao('os_editar')){ alert('Você não tem permissão para editar.'); return; }
   const rec = OS_DATA.find(r => r.id === recordId); if(!rec) return;
@@ -3591,7 +3591,10 @@ function agoraDatetimeLocal(){
 
 function showManutTab(name){
   if(name !== 'registros' && name !== 'novo') return;
-  if(name === 'novo' && !temPermissao('manut_criar')) name = 'registros';
+  if(name === 'novo' && !temPermissao('manut_criar')){
+    alert('Você não tem permissão para criar processos.\nPeça ao administrador a permissão "Criar processo" (manut_criar) ou "Editar movimentação".');
+    name = 'registros';
+  }
   activeManutTab = name;
   document.querySelectorAll('#sidebarSubMov .sidebar-sublink').forEach(b => b.classList.toggle('active', b.dataset.manutTab === name));
   $('manutPanel-registros').classList.toggle('active', name === 'registros');
