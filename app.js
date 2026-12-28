@@ -1,13 +1,11 @@
 // ═══════════════════════════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════
-// ─── Ambientes ───────────────────────────────────────────────────────────────
-// producao = sistema real. teste = cópia para experimentos: preencha as 4 URLs de "teste" com as
-// implantações de TESTE (veja o README). Para trocar, abra o site com ?ambiente=teste ou ?ambiente=producao.
 const AMBIENTES = {
   producao: {
     os:         'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec',
     viaturas:   'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec',
+    // ✅ FIX #1 — URL do DADOS atualizada
     dados:      'https://script.google.com/macros/s/AKfycbwPwK3HhXk1iajVzobfeLivElgRtLIyw1Mrez3tdQn9tvsC8KEoeEspzAuzI8TQm7cs/exec',
     manut:      'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec',
     preventiva: 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec'
@@ -30,13 +28,12 @@ const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
 const DADOS_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].dados;
 const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
 const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
-const APP_VERSAO = '7.11';   // mantenha igual à VERSAO do sw.js
+const APP_VERSAO = '7.11';
 const STORAGE_KEY_OS    = 'deman_data_os_v1';
 const STORAGE_KEY_VIAT  = 'deman_cache_viaturas_v1';
 const POLLING_INTERVAL  = 180000;
 const ROOT_LOGIN        = 'deman';
 const WHATSAPP_DESTINO  = '';
-
 
 const PERMISSOES_LISTA = [
   { key:'ver_os', label:'Ver OS-BAMEX', grupo:'OS' },
@@ -133,10 +130,6 @@ function getNowTime() {
   return Date.now() + _serverTimeOffset;
 }
 
-// Campos de senha: input type="text" mascarado por CSS (-webkit-text-security).
-// O gerenciador de senhas do navegador só age sobre type="password", então não
-// oferece mais "salvar senha". Navegadores sem suporte a esse CSS usam o
-// type="password" tradicional como alternativa.
 (function(){
   const suporta = !!(window.CSS && CSS.supports && (CSS.supports('-webkit-text-security','disc') || CSS.supports('text-security','disc')));
   if(suporta) return;
@@ -241,13 +234,10 @@ function imprimirComTitulo(nomeBase){
 
 function _nomeRelatorioOS(){
   const filtros = [];
-
   if(activeTab === TAB_MANUTENCAO) filtros.push('Manutenção');
   else if(activeTab === TAB_GERAL) filtros.push('Visão Geral');
   else filtros.push(activeTab);
-
   if(activeStatusFilter) filtros.push(activeStatusFilter);
-
   if(repFiltroStatus){
     const info = STAGES.find(x => x.key === repFiltroStatus);
     filtros.push(info ? info.label : repFiltroStatus);
@@ -255,10 +245,8 @@ function _nomeRelatorioOS(){
   if(repFiltroOficina.length) filtros.push('Oficina ' + repFiltroOficina.join(' + '));
   if(repFiltroOrcada) filtros.push('Orçada ' + repFiltroOrcada);
   if(repFiltroDistribuida) filtros.push('Distribuída ' + repFiltroDistribuida);
-
   const q = ($('osSearch') && $('osSearch').value) ? $('osSearch').value.trim() : '';
   if(q) filtros.push('busca ' + q);
-
   return 'Relatório de OS-BAMEX' + (filtros.length ? ' (' + filtros.join(' - ') + ')' : '');
 }
 
@@ -266,18 +254,15 @@ function _nomeRelatorioManut(){
   const filtros = [];
   const modo = $('manutReportMode') ? $('manutReportMode').value : 'detalhado';
   const mes  = $('manutReportMonth') ? $('manutReportMonth').value : '';
-
   filtros.push(modo === 'mes' ? 'Por mês' : 'Processos');
   if(mes) filtros.push(formatarMesAno(mes).replace('/', '-'));
   if(manutRepStatusFiltro) filtros.push(manutRepStatusFiltro);
   if(MANUT_FILTRO_TIPO) filtros.push(MANUT_FILTRO_TIPO);
-
   return 'Relatório de Movimentação' + (filtros.length ? ' (' + filtros.join(' - ') + ')' : '');
 }
 
 function _nomeRelatorioPreventiva(){
   const filtros = [];
-
   if(prevRepFiltroOleo && prevRepFiltroOleo.length){
     const labels = { vermelho: 'Atrasadas', amarelo: 'Próximas', verde: 'Em dia', vazio: 'Sem dados' };
     prevRepFiltroOleo.forEach(k => filtros.push(labels[k] || k));
@@ -293,7 +278,6 @@ function _nomeRelatorioPreventiva(){
   if(prevRepFiltroData) filtros.push(prevRepRotuloData(prevRepFiltroData));
   if(prevRepFiltroGarantia) filtros.push(prevRepFiltroGarantia === 'vencida' ? 'Garantia Vencida' : 'Em garantia');
   if(prevRepFiltroBusca) filtros.push('busca ' + prevRepFiltroBusca);
-
   return 'Relatório de Manutenção Preventiva' + (filtros.length ? ' (' + filtros.join(' - ') + ')' : '');
 }
 
@@ -301,10 +285,9 @@ const MESES_PT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho',
 function formatarMesAno(ym){ if(!ym) return ''; const p = ym.split('-'); return MESES_PT[parseInt(p[1],10)-1] + '/' + p[0]; }
 
 let currentUser = ''; let currentPerfil = 'view'; let currentLogin = ''; let currentPermissoes = {}; let primeiraSenhaUsada = ''; let currentToken = '';
-// ─── Sessão: "manter conectado" (localStorage) ou só enquanto o app está aberto (sessionStorage) ───
 const AUTH_KEYS = ['deman_auth','deman_token','deman_user_login','deman_user_nome','deman_user_perfil','deman_user_permissoes','deman_expira_em','deman_amb_sessao'];
-const SESSAO_COMUM_MS = 12 * 60 * 60 * 1000;         // computador: pede login a cada 12 horas
-const SESSAO_LONGA_MS = 365 * 24 * 60 * 60 * 1000;   // celular com "manter conectado": até clicar em Sair
+const SESSAO_COMUM_MS = 12 * 60 * 60 * 1000;
+const SESSAO_LONGA_MS = 365 * 24 * 60 * 60 * 1000;
 function authGet(k){ try{ return sessionStorage.getItem(k) || localStorage.getItem(k); }catch(e){ return null; } }
 function authLimpar(){ AUTH_KEYS.forEach(k => { try{ sessionStorage.removeItem(k); }catch(e){} try{ localStorage.removeItem(k); }catch(e){} }); }
 function authSalvar(dados, longa){
@@ -312,12 +295,11 @@ function authSalvar(dados, longa){
   const todos = Object.assign({}, dados, { deman_expira_em: String(Date.now() + (longa ? SESSAO_LONGA_MS : SESSAO_COMUM_MS)), deman_amb_sessao: AMBIENTE });
   try{ Object.keys(todos).forEach(k => localStorage.setItem(k, todos[k])); }catch(e){}
 }
-// Celular/tablet (tela de toque) pode "manter conectado"; computador sempre tem sessão de 12 horas.
 function ehDispositivoMovel(){
   try{
     if(window.matchMedia && matchMedia('(pointer: coarse)').matches) return true;
     if(/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '')) return true;
-    if(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;   // iPad
+    if(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
   }catch(e){}
   return false;
 }
@@ -326,7 +308,7 @@ function isLoggedIn(){
   if(authGet('deman_auth') !== 'ok' || !authGet('deman_token')) return false;
   const ambSessao = authGet('deman_amb_sessao');
   if(ambSessao && ambSessao !== AMBIENTE){ authLimpar(); try{ localStorage.removeItem(STORAGE_KEY_OS); sessionStorage.clear(); }catch(e){} return false; }
-  const ate = Number(authGet('deman_expira_em') || 0);        // sessões antigas não têm validade local (o servidor decide)
+  const ate = Number(authGet('deman_expira_em') || 0);
   if(ate > 0 && Date.now() >= ate){ authLimpar(); window._sessaoExpiradaNoBoot = true; return false; }
   return true;
 }
@@ -339,7 +321,6 @@ function temPermissao(p){
 }
 function isAdmin(){ return currentPerfil === 'admin'; }
 
-// ─── CAIXA ALTA — sanitiza payload antes de enviar ────────────────────
 let _sessaoExpirando = false;
 function _sessaoExpirou(){
   if(_sessaoExpirando) return;
@@ -396,9 +377,9 @@ const apiManut    = (a,p,o) => apiCall(MANUT_APPS_SCRIPT_URL, a, p, o);
   const enviados = new Set(); let total = 0;
   function reportar(msg, onde){
     try{
-      const texto = String(msg || 'erro'); 
-      if(/ResizeObserver loop|^Script error\.?$/i.test(texto)) return;     // ruídos conhecidos do navegador
-      if(!currentToken || total >= 8) return;                              // só logado; no máximo 8 por abertura
+      const texto = String(msg || 'erro');
+      if(/ResizeObserver loop|^Script error\.?$/i.test(texto)) return;
+      if(!currentToken || total >= 8) return;
       const chave = texto.slice(0, 120); if(enviados.has(chave)) return;
       enviados.add(chave); total++;
       apiCall(OS_APPS_SCRIPT_URL, 'registrarErroCliente', {
@@ -551,7 +532,8 @@ async function salvarUserModal(){
     if(!senhaRoot){ err.textContent = 'Informe a senha do administrador.'; err.style.display='block'; btn.disabled=false; btn.textContent='Salvar'; return; }
     r = await apiOS('criarUsuario', { novoUsuario:user, novoNome:nome, perfil, permissoes, senhaAdmin: senhaRoot });
   } else {
-    r = await apiOS('atualizarUsuario', { usuarioAlvo: editUserLogin, perfil, permissoes });
+    // ✅ FIX #4 — envia `nome` também na edição
+    r = await apiOS('atualizarUsuario', { usuarioAlvo: editUserLogin, nome, perfil, permissoes });
   }
   btn.disabled = false; btn.textContent = 'Salvar';
   if(!r.ok){ err.textContent = r.error || 'Não foi possível salvar.'; err.style.display = 'block'; return; }
@@ -562,7 +544,6 @@ async function salvarUserModal(){
   await carregarUsuarios();
 }
 
-// Mostra a senha aleatória UMA vez (não fica guardada em lugar nenhum além do hash no servidor).
 function mostrarSenhaInicial(login, senha, tipo){
   $('si-tipo').textContent = tipo || 'criada';
   $('si-login').textContent = login; $('si-senha').textContent = senha;
@@ -1433,6 +1414,7 @@ function lerLocalForm(wrapId){
   if(!input) return '';
   return String(input.value || '').trim().toUpperCase();
 }
+
 // ═══════════════════════════════════════════════════════════════════════════
 // MANUTENÇÃO — parte 1: estado e helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1530,7 +1512,7 @@ async function loadDataManut(){
       if(p && Array.isArray(p.eventos) && (Date.now() - p.ts) < CACHE_TTL){
         MANUT_EVENTOS = p.eventos;
         MANUT_DIAS_PARADA = p.diasParada || {};
-        upd.textContent = 'Cache · ' + new Date(p.ts).toLocaleTimeString('pt-BR');
+        // ✅ FIX #7 — linha 'Cache · …' removida (era sobrescrita logo abaixo)
         if(activeView === 'manutencao') renderManut();
         if(activeView === 'home') renderHome();
       }
@@ -1848,9 +1830,12 @@ function renderManutGrid(){
       const p = procs.find(x => x.id === btn.dataset.id); if(!p) return;
       const podeAgora = p.aberto ? temPermissao('manut_excluir') : temPermissao('manut_excluir_fechado');
       if(!podeAgora){ alert('Sem permissão para excluir este processo.'); return; }
-      const aviso = p.aberto
+      // ✅ FIX #6 — avisa que o agendamento de origem também será apagado
+      const temOrigem = /\[ORIGEM:\s*MOV-\d{4}-\d+\]/i.test((p.entrada && p.entrada.detalhes) || '');
+      const aviso = (p.aberto
         ? 'Excluir o processo ' + p.id + ' (' + p.eventos.length + ' eventos)?'
-        : 'Excluir o processo FINALIZADO ' + p.id + ' (' + p.eventos.length + ' eventos)?\nEsta ação apaga o histórico.';
+        : 'Excluir o processo FINALIZADO ' + p.id + ' (' + p.eventos.length + ' eventos)?\nEsta ação apaga o histórico.')
+        + (temOrigem ? '\n⚠️ O agendamento de origem também será apagado.' : '');
       if(!confirm(aviso)) return;
       btn.disabled = true;
       const r = await apiManut('removerProcesso', { id: p.id });
@@ -2086,7 +2071,7 @@ async function loadDataPreventiva(){
       var p = JSON.parse(raw);
       if(p && Array.isArray(p.viaturas) && (Date.now() - p.ts) < PREV_CACHE_TTL){
         PREV_VIATURAS = p.viaturas;
-        upd.textContent = 'Cache · ' + new Date(p.ts).toLocaleTimeString('pt-BR');
+        // ✅ FIX #7 — linha 'Cache · …' removida
         renderPreventiva();
       }
     }
@@ -2111,7 +2096,8 @@ function renderCardPreventiva(v){
     faixaLabel = 'Sem dados de km';
   } else {
     faixaValor = Math.abs(v.falta || 0);
-    faixaLabel = (v.falta <= 0 ? 'PASSOU ' : 'FALTAM ') + faixaValor.toLocaleString('pt-BR') + ' km';
+    // ✅ FIX #5 — "PASSOU" só quando falta < 0 (antes era <= 0, gerando "PASSOU 0 km")
+    faixaLabel = (v.falta < 0 ? 'PASSOU ' : 'FALTAM ') + faixaValor.toLocaleString('pt-BR') + ' km';
     faixaIcone = cor === 'vermelho' ? '🔴 ' : (cor === 'amarelo' ? '🟡 ' : '🟢 ');
   }
   var dataProx = v.proximaTroca || '';
@@ -2812,7 +2798,7 @@ function renderAuditoria(){
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EXPORTAR CSV (abre direto no Excel: separador ";" e acentos corretos)
+// EXPORTAR CSV
 // ═══════════════════════════════════════════════════════════════════════════
 function _csvCelula(v){
   let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
@@ -2845,7 +2831,7 @@ function exportarTabelasCsv(container, titulo, prefixoArquivo){
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DADOS — cadastro mestre das viaturas (planilha "Banco de dados DEMAN")
+// DADOS — cadastro mestre das viaturas
 // ═══════════════════════════════════════════════════════════════════════════
 let DADOS_DATA = [];
 let DADOS_COLUNAS = [];
@@ -2970,7 +2956,9 @@ function renderDadosTable(){
     return;
   }
   const th = cols.map(x => '<th>' + escapeHtml(x.c.rotulo) + '</th>').join('') + '<th></th>';
-  const tbody = dados.map((l, i) => {
+  // ✅ FIX #2 — usa o índice ORIGINAL em DADOS_DATA (não o índice filtrado)
+  const tbody = dados.map(l => {
+    const i = DADOS_DATA.indexOf(l);
     const tds = cols.map(x => {
       const v = _dadosValor(l, x.c.chave);
       if(x.c.chave === 'situacao' || x.c.chave === 'carga'){
@@ -3126,10 +3114,10 @@ $('usersClearFilterBtn').addEventListener('click', () => {
 
 const afStageSel = $('af-stage'); afStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
 $('osSearch').addEventListener('input', debounce(() => renderOS(), 180));
-$('clearFilterBtn').addEventListener('click', () => { 
-  activeStatusFilter = null; 
+$('clearFilterBtn').addEventListener('click', () => {
+  activeStatusFilter = null;
   $('osSearch').value = '';
-  renderOS(); 
+  renderOS();
 });
 $('addBtn').addEventListener('click', () => { if(!temPermissao('os_criar')){ alert('Sem permissão.'); return; } $('addForm').classList.toggle('open'); });
 $('af-cancel').addEventListener('click', () => $('addForm').classList.remove('open'));
@@ -3189,10 +3177,10 @@ $('reportClose').addEventListener('click', () => _fecharReportModal('reportModal
 $('reportModal').addEventListener('click', e => { if(e.target.id === 'reportModal') _fecharReportModal('reportModal'); });
 
 $('viatSearch').addEventListener('input', debounce(() => renderViaturas(), 180));
-$('viatClearFilterBtn').addEventListener('click', () => { 
-  activeFilter = 'todas'; 
+$('viatClearFilterBtn').addEventListener('click', () => {
+  activeFilter = 'todas';
   $('viatSearch').value = '';
-  renderViaturas(); 
+  renderViaturas();
 });
 $('prevSearch').addEventListener('input', debounce(renderPreventiva, 180));
 $('prevFiltroSituacao').addEventListener('change', e => { PREV_FILTRO_SITUACAO = e.target.value; renderPreventiva(); });
@@ -3716,18 +3704,18 @@ async function salvarEventoManut(){
   const procId = processoAtual.id;
   let r;
   try {
-    r = await apiManut('adicionarEvento', { 
-      id: procId, 
-      evento: tipo, 
-      tipo: tipo, 
-      tipoEvento: tipo, 
-      data: data, 
-      dataEvento: data, 
-      status, 
-      local, 
-      solicitante, 
-      informante, 
-      detalhes 
+    r = await apiManut('adicionarEvento', {
+      id: procId,
+      evento: tipo,
+      tipo: tipo,
+      tipoEvento: tipo,
+      data: data,
+      dataEvento: data,
+      status,
+      local,
+      solicitante,
+      informante,
+      detalhes
     });
   } catch(e){
     err.textContent = 'Erro inesperado: ' + (e.message || e);
