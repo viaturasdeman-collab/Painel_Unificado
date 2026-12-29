@@ -1,11 +1,13 @@
 // CONFIG
 // ═══════════════════════════════════════════════════════════════════════════
+// ─── Ambientes ───────────────────────────────────────────────────────────────
+// producao = sistema real. teste = cópia para experimentos: preencha as 4 URLs de "teste" com as
+// implantações de TESTE (veja o README). Para trocar, abra o site com ?ambiente=teste ou ?ambiente=producao.
 const AMBIENTES = {
   producao: {
     os:         'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec',
     viaturas:   'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec',
-    // ✅ FIX #1 — URL do DADOS atualizada
-    dados:      'https://script.google.com/macros/s/AKfycbwPwK3HhXk1iajVzobfeLivElgRtLIyw1Mrez3tdQn9tvsC8KEoeEspzAuzI8TQm7cs/exec',
+    dados:      'https://script.google.com/macros/s/AKfycbzQrwe0n1yPR4VJka5oCrMH6jkRT6AxPm-4mvS2vD34g-i_RXu6nofFTJ40ODw3AWE_yQ/exec',
     manut:      'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec',
     preventiva: 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec'
   },
@@ -27,12 +29,12 @@ const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
 const DADOS_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].dados;
 const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
 const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
-const APP_VERSAO = '7.11';
+const APP_VERSAO = '7.12';   // mantenha igual à VERSAO do sw.js
 const STORAGE_KEY_OS    = 'deman_data_os_v1';
-const STORAGE_KEY_VIAT  = 'deman_cache_viaturas_v1';
 const POLLING_INTERVAL  = 180000;
 const ROOT_LOGIN        = 'deman';
 const WHATSAPP_DESTINO  = '';
+
 
 const PERMISSOES_LISTA = [
   { key:'ver_os', label:'Ver OS-BAMEX', grupo:'OS' },
@@ -80,13 +82,10 @@ const LOCAIS_DIRETORIA = [
   'CSMP','SAT','GABINETE DO COMANDO','CIOSP','COBOM','CORREGEDORIA','CANIL'
 ];
 const LOCAL_RESERVA = 'DEMAN';
-const LOCAIS_BAIXADA = [LOCAL_RESERVA].concat(LOCAIS_OFICINA);
 
 const TIPO_VIATURA     = 'Viatura';
 const TIPO_OUTRO       = 'Outro';
 const TIPO_AGENDAMENTO = 'Agendamento';
-const EVENTO_ENTRADA      = 'Entrada';
-const EVENTO_AGENDAMENTO  = 'Agendamento';
 const EVENTO_FINALIZACAO  = 'Finalização';
 
 const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -102,7 +101,8 @@ async function syncInternetTime() {
     async () => {
       const r = await fetch('https://timeapi.io/api/Time/current/zone?timeZone=America/Sao_Paulo', { cache: 'no-store' });
       const d = await r.json();
-      return new Date(d.year, d.month - 1, d.day, d.hour, d.minute, d.seconds);
+      // hora de São Paulo (UTC-3), independente do fuso configurado no aparelho
+      return new Date(Date.UTC(d.year, d.month - 1, d.day, d.hour, d.minute, d.seconds) + 3 * 3600 * 1000);
     },
     async () => {
       const r = await fetch('https://worldtimeapi.org/api/timezone/America/Sao_Paulo', { cache: 'no-store' });
@@ -129,6 +129,10 @@ function getNowTime() {
   return Date.now() + _serverTimeOffset;
 }
 
+// Campos de senha: input type="text" mascarado por CSS (-webkit-text-security).
+// O gerenciador de senhas do navegador só age sobre type="password", então não
+// oferece mais "salvar senha". Navegadores sem suporte a esse CSS usam o
+// type="password" tradicional como alternativa.
 (function(){
   const suporta = !!(window.CSS && CSS.supports && (CSS.supports('-webkit-text-security','disc') || CSS.supports('text-security','disc')));
   if(suporta) return;
@@ -166,16 +170,10 @@ function _pingVersao(url){
   }).catch(()=>{});
 }
 (function warmUp(){
-  _warmupPromise = Promise.race([
-    Promise.all([
-      _pingVersao(OS_APPS_SCRIPT_URL),
-      _pingVersao(VIATURAS_APPS_SCRIPT_URL),
-      _pingVersao(DADOS_APPS_SCRIPT_URL),
-      _pingVersao(MANUT_APPS_SCRIPT_URL),
-      _pingVersao(PREVENTIVA_APPS_SCRIPT_URL)
-    ]),
-    new Promise(res => setTimeout(res, 22000))
-  ]);
+  // O login só depende do backend de OS: espera só por ele. Os demais "acordam" em segundo plano.
+  const os = _pingVersao(OS_APPS_SCRIPT_URL);
+  [VIATURAS_APPS_SCRIPT_URL, DADOS_APPS_SCRIPT_URL, MANUT_APPS_SCRIPT_URL, PREVENTIVA_APPS_SCRIPT_URL].forEach(u => { _pingVersao(u); });
+  _warmupPromise = Promise.race([os, new Promise(res => setTimeout(res, 22000))]);
 })();
 setInterval(() => {
   if (document.hidden) return;
@@ -233,10 +231,13 @@ function imprimirComTitulo(nomeBase){
 
 function _nomeRelatorioOS(){
   const filtros = [];
+
   if(activeTab === TAB_MANUTENCAO) filtros.push('Manutenção');
   else if(activeTab === TAB_GERAL) filtros.push('Visão Geral');
   else filtros.push(activeTab);
+
   if(activeStatusFilter) filtros.push(activeStatusFilter);
+
   if(repFiltroStatus){
     const info = STAGES.find(x => x.key === repFiltroStatus);
     filtros.push(info ? info.label : repFiltroStatus);
@@ -244,8 +245,10 @@ function _nomeRelatorioOS(){
   if(repFiltroOficina.length) filtros.push('Oficina ' + repFiltroOficina.join(' + '));
   if(repFiltroOrcada) filtros.push('Orçada ' + repFiltroOrcada);
   if(repFiltroDistribuida) filtros.push('Distribuída ' + repFiltroDistribuida);
+
   const q = ($('osSearch') && $('osSearch').value) ? $('osSearch').value.trim() : '';
   if(q) filtros.push('busca ' + q);
+
   return 'Relatório de OS-BAMEX' + (filtros.length ? ' (' + filtros.join(' - ') + ')' : '');
 }
 
@@ -253,15 +256,18 @@ function _nomeRelatorioManut(){
   const filtros = [];
   const modo = $('manutReportMode') ? $('manutReportMode').value : 'detalhado';
   const mes  = $('manutReportMonth') ? $('manutReportMonth').value : '';
+
   filtros.push(modo === 'mes' ? 'Por mês' : 'Processos');
   if(mes) filtros.push(formatarMesAno(mes).replace('/', '-'));
   if(manutRepStatusFiltro) filtros.push(manutRepStatusFiltro);
   if(MANUT_FILTRO_TIPO) filtros.push(MANUT_FILTRO_TIPO);
+
   return 'Relatório de Movimentação' + (filtros.length ? ' (' + filtros.join(' - ') + ')' : '');
 }
 
 function _nomeRelatorioPreventiva(){
   const filtros = [];
+
   if(prevRepFiltroOleo && prevRepFiltroOleo.length){
     const labels = { vermelho: 'Atrasadas', amarelo: 'Próximas', verde: 'Em dia', vazio: 'Sem dados' };
     prevRepFiltroOleo.forEach(k => filtros.push(labels[k] || k));
@@ -277,6 +283,7 @@ function _nomeRelatorioPreventiva(){
   if(prevRepFiltroData) filtros.push(prevRepRotuloData(prevRepFiltroData));
   if(prevRepFiltroGarantia) filtros.push(prevRepFiltroGarantia === 'vencida' ? 'Garantia Vencida' : 'Em garantia');
   if(prevRepFiltroBusca) filtros.push('busca ' + prevRepFiltroBusca);
+
   return 'Relatório de Manutenção Preventiva' + (filtros.length ? ' (' + filtros.join(' - ') + ')' : '');
 }
 
@@ -284,9 +291,10 @@ const MESES_PT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho',
 function formatarMesAno(ym){ if(!ym) return ''; const p = ym.split('-'); return MESES_PT[parseInt(p[1],10)-1] + '/' + p[0]; }
 
 let currentUser = ''; let currentPerfil = 'view'; let currentLogin = ''; let currentPermissoes = {}; let primeiraSenhaUsada = ''; let currentToken = '';
+// ─── Sessão: "manter conectado" (localStorage) ou só enquanto o app está aberto (sessionStorage) ───
 const AUTH_KEYS = ['deman_auth','deman_token','deman_user_login','deman_user_nome','deman_user_perfil','deman_user_permissoes','deman_expira_em','deman_amb_sessao'];
-const SESSAO_COMUM_MS = 12 * 60 * 60 * 1000;
-const SESSAO_LONGA_MS = 365 * 24 * 60 * 60 * 1000;
+const SESSAO_COMUM_MS = 12 * 60 * 60 * 1000;         // computador: pede login a cada 12 horas
+const SESSAO_LONGA_MS = 365 * 24 * 60 * 60 * 1000;   // celular com "manter conectado": até clicar em Sair
 function authGet(k){ try{ return sessionStorage.getItem(k) || localStorage.getItem(k); }catch(e){ return null; } }
 function authLimpar(){ AUTH_KEYS.forEach(k => { try{ sessionStorage.removeItem(k); }catch(e){} try{ localStorage.removeItem(k); }catch(e){} }); }
 function authSalvar(dados, longa){
@@ -294,20 +302,20 @@ function authSalvar(dados, longa){
   const todos = Object.assign({}, dados, { deman_expira_em: String(Date.now() + (longa ? SESSAO_LONGA_MS : SESSAO_COMUM_MS)), deman_amb_sessao: AMBIENTE });
   try{ Object.keys(todos).forEach(k => localStorage.setItem(k, todos[k])); }catch(e){}
 }
+// Celular/tablet (tela de toque) pode "manter conectado"; computador sempre tem sessão de 12 horas.
 function ehDispositivoMovel(){
   try{
     if(window.matchMedia && matchMedia('(pointer: coarse)').matches) return true;
     if(/android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent || '')) return true;
-    if(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;
+    if(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return true;   // iPad
   }catch(e){}
   return false;
 }
-function authEhPersistente(){ try{ return localStorage.getItem('deman_auth') === 'ok'; }catch(e){ return false; } }
 function isLoggedIn(){
   if(authGet('deman_auth') !== 'ok' || !authGet('deman_token')) return false;
   const ambSessao = authGet('deman_amb_sessao');
   if(ambSessao && ambSessao !== AMBIENTE){ authLimpar(); try{ localStorage.removeItem(STORAGE_KEY_OS); sessionStorage.clear(); }catch(e){} return false; }
-  const ate = Number(authGet('deman_expira_em') || 0);
+  const ate = Number(authGet('deman_expira_em') || 0);        // sessões antigas não têm validade local (o servidor decide)
   if(ate > 0 && Date.now() >= ate){ authLimpar(); window._sessaoExpiradaNoBoot = true; return false; }
   return true;
 }
@@ -320,6 +328,7 @@ function temPermissao(p){
 }
 function isAdmin(){ return currentPerfil === 'admin'; }
 
+// ─── CAIXA ALTA — sanitiza payload antes de enviar ────────────────────
 let _sessaoExpirando = false;
 function _sessaoExpirou(){
   if(_sessaoExpirando) return;
@@ -329,7 +338,10 @@ function _sessaoExpirou(){
 }
 async function apiCall(url, action, payload, opts){
   const o = opts || {};
-  const semRetry = o.semRetry === true;
+  // Só CONSULTAS são repetidas sozinhas. Gravações não: se a 1ª tentativa chegou ao servidor e só a resposta se perdeu,
+  // repetir criaria o registro em duplicidade.
+  const ehLeitura = /^(listar|ler|perfil|versao|auditoria)/i.test(String(action || ''));
+  const semRetry = o.semRetry === true || (!ehLeitura && o.semRetry !== false);
   const timeoutMs = o.timeout || 60000;
   const tentativa = o._tentativa || 1;
   const ctrl = new AbortController();
@@ -376,9 +388,9 @@ const apiManut    = (a,p,o) => apiCall(MANUT_APPS_SCRIPT_URL, a, p, o);
   const enviados = new Set(); let total = 0;
   function reportar(msg, onde){
     try{
-      const texto = String(msg || 'erro');
-      if(/ResizeObserver loop|^Script error\.?$/i.test(texto)) return;
-      if(!currentToken || total >= 8) return;
+      const texto = String(msg || 'erro'); 
+      if(/ResizeObserver loop|^Script error\.?$/i.test(texto)) return;     // ruídos conhecidos do navegador
+      if(!currentToken || total >= 8) return;                              // só logado; no máximo 8 por abertura
       const chave = texto.slice(0, 120); if(enviados.has(chave)) return;
       enviados.add(chave); total++;
       apiCall(OS_APPS_SCRIPT_URL, 'registrarErroCliente', {
@@ -390,7 +402,7 @@ const apiManut    = (a,p,o) => apiCall(MANUT_APPS_SCRIPT_URL, a, p, o);
   window.addEventListener('error', e => reportar(e.message, (e.filename || '') + ':' + (e.lineno || '') + ':' + (e.colno || '')));
   window.addEventListener('unhandledrejection', e => reportar('Promise: ' + ((e.reason && (e.reason.message || e.reason)) || 'rejeitada'), ''));
 })();
-const apiPrev     = (a,p) => apiCall(PREVENTIVA_APPS_SCRIPT_URL, a, p);
+const apiPrev     = (a,p,o) => apiCall(PREVENTIVA_APPS_SCRIPT_URL, a, p, o);
 
 function showLogin(){ $('loginOverlay').style.display = 'flex'; $('loginUser').focus(); }
 function hideLogin(){ $('loginOverlay').style.display = 'none'; }
@@ -531,8 +543,7 @@ async function salvarUserModal(){
     if(!senhaRoot){ err.textContent = 'Informe a senha do administrador.'; err.style.display='block'; btn.disabled=false; btn.textContent='Salvar'; return; }
     r = await apiOS('criarUsuario', { novoUsuario:user, novoNome:nome, perfil, permissoes, senhaAdmin: senhaRoot });
   } else {
-    // ✅ FIX #4 — envia `nome` também na edição
-    r = await apiOS('atualizarUsuario', { usuarioAlvo: editUserLogin, nome, perfil, permissoes });
+    r = await apiOS('atualizarUsuario', { usuarioAlvo: editUserLogin, perfil, permissoes });
   }
   btn.disabled = false; btn.textContent = 'Salvar';
   if(!r.ok){ err.textContent = r.error || 'Não foi possível salvar.'; err.style.display = 'block'; return; }
@@ -543,6 +554,7 @@ async function salvarUserModal(){
   await carregarUsuarios();
 }
 
+// Mostra a senha aleatória UMA vez (não fica guardada em lugar nenhum além do hash no servidor).
 function mostrarSenhaInicial(login, senha, tipo){
   $('si-tipo').textContent = tipo || 'criada';
   $('si-login').textContent = login; $('si-senha').textContent = senha;
@@ -588,7 +600,7 @@ function showView(name){
   if(name === 'home') renderHome();
   if(name === 'os' && OS_DATA.length) renderOS();
   if(name === 'viaturas' && VIATURAS.length) renderViaturas();
-  if(name === 'dados'){ if(DADOS_DATA.length) renderDados(); else loadDataDados(); }
+  if(name === 'dados'){ if(DADOS_DATA.length) renderDados(); if(!DADOS_DATA.length || (Date.now() - DADOS_CARREGADO_EM) > DADOS_STALE_MS) loadDataDados(); }
   if(name === 'preventiva'){
     if(PREV_VIATURAS.length) renderPreventiva(); else loadDataPreventiva();
     showPrevTab(PREV_TAB_ATUAL || 'painel');
@@ -715,7 +727,6 @@ function mapRowsToData(rows){
     return { id:'sheet-'+i, v:normalizeViatura(viatura), os:(osField||'').toString().trim(), category:categoriaLabel, catKey, stage, orcamentos, distribuida:(distribuida||'').toString().trim(), qtdDist:(qtdDist||'').toString().trim(), tabela:flags.tabela, justificativa:flags.justificativa, empresa:(empresa||'').toString().trim(), note:(note||'').toString().trim(), alteradoPor:(alteradoPor||'').toString().trim(), ultimaAlt:(ultimaAlt||'').toString().trim() };
   }).filter(r=>r.v);
 }
-async function fetchCsv(url){ const response = await fetch(url); if(!response.ok) throw new Error('HTTP '+response.status); return await response.text(); }
 async function loadDataOS(){
   if(isLoadingOS) return; isLoadingOS = true; showSkeletonOS();
   const CACHE_KEY_OS = 'deman_cache_os_v2'; const CACHE_TTL = 15 * 60 * 1000;
@@ -1014,8 +1025,7 @@ function abrirRelatorioOS(){
   _abrirReportModal('reportModal');
 }
 
-const afStageSel = $('af-stage');
-if(afStageSel) afStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
+const edStageSel = $('ed-stage'); edStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
 
 function atualizarCascataOrcada(prefixo){
   const selOrc = $(prefixo + '-orcada'); if(!selOrc) return;
@@ -1027,11 +1037,11 @@ function atualizarCascataOrcada(prefixo){
   const inpQtd = $(prefixo + '-qtd-dist'); if(inpQtd){ inpQtd.style.display = distSim ? '' : 'none'; if(!distSim) inpQtd.value = ''; }
   const lblQtd = $(prefixo + '-qtd-dist-label'); if(lblQtd) lblQtd.style.display = distSim ? '' : 'none';
 }
-[['af-orcada','af'],['af-distribuida','af'],['ed-orcada','ed'],['ed-distribuida','ed']]
-  .forEach(([id, pfx]) => {
-    const el = $(id);
-    if(el) el.addEventListener('change', () => atualizarCascataOrcada(pfx));
-  });
+$('af-orcada').addEventListener('change', () => atualizarCascataOrcada('af'));
+$('af-distribuida').addEventListener('change', () => atualizarCascataOrcada('af'));
+$('ed-orcada').addEventListener('change', () => atualizarCascataOrcada('ed'));
+$('ed-distribuida').addEventListener('change', () => atualizarCascataOrcada('ed'));
+
 function openEditModal(recordId){
   if(!temPermissao('os_editar')){ alert('Você não tem permissão para editar.'); return; }
   const rec = OS_DATA.find(r => r.id === recordId); if(!rec) return;
@@ -1414,7 +1424,6 @@ function lerLocalForm(wrapId){
   if(!input) return '';
   return String(input.value || '').trim().toUpperCase();
 }
-
 // ═══════════════════════════════════════════════════════════════════════════
 // MANUTENÇÃO — parte 1: estado e helpers
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1450,11 +1459,6 @@ function parseDataManut(str){
   return null;
 }
 function normalizarPrefixoManut(v){ const t = String(v||'').trim().toUpperCase(); const m = t.match(/^([A-Z]+)[\s-]*(\d+)$/); if(m){ const num = m[2].length === 1 ? '0'+m[2] : m[2]; return m[1]+'-'+num; } return t.replace(/\s+/g,' '); }
-function toDatetimeLocalManut(str){
-  const d = parseDataManut(str); if(!d) return '';
-  const pad = n => String(n).padStart(2,'0');
-  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 function extrairDiasNumericos(diasStr){ if(!diasStr) return 0; const m = String(diasStr).match(/(\d+)/); return m ? parseInt(m[1], 10) : 0; }
 function statusClasseManut(status){
   const s = normalizeStr(status);
@@ -1512,7 +1516,7 @@ async function loadDataManut(){
       if(p && Array.isArray(p.eventos) && (Date.now() - p.ts) < CACHE_TTL){
         MANUT_EVENTOS = p.eventos;
         MANUT_DIAS_PARADA = p.diasParada || {};
-        // ✅ FIX #7 — linha 'Cache · …' removida (era sobrescrita logo abaixo)
+        upd.textContent = 'Cache · ' + new Date(p.ts).toLocaleTimeString('pt-BR');
         if(activeView === 'manutencao') renderManut();
         if(activeView === 'home') renderHome();
       }
@@ -1535,7 +1539,10 @@ async function loadDataManut(){
   }
 }
 
+let _gruposCache = { ref:null, minuto:-1, valor:null };
 function agruparPorProcesso(){
+  const minuto = Math.floor(getNowTime() / 60000);      // 'vencido' depende da hora: renova a cada minuto
+  if(_gruposCache.ref === MANUT_EVENTOS && _gruposCache.minuto === minuto) return _gruposCache.valor;
   const grupos = {};
   MANUT_EVENTOS.forEach(e => {
     if(!grupos[e.id]) grupos[e.id] = { id: e.id, viatura: e.viatura, tipo: e.tipo || TIPO_VIATURA, eventos: [] };
@@ -1570,6 +1577,7 @@ function agruparPorProcesso(){
       }
     }
   });
+  _gruposCache = { ref: MANUT_EVENTOS, minuto, valor: grupos };
   return grupos;
 }
 
@@ -1830,12 +1838,9 @@ function renderManutGrid(){
       const p = procs.find(x => x.id === btn.dataset.id); if(!p) return;
       const podeAgora = p.aberto ? temPermissao('manut_excluir') : temPermissao('manut_excluir_fechado');
       if(!podeAgora){ alert('Sem permissão para excluir este processo.'); return; }
-      // ✅ FIX #6 — avisa que o agendamento de origem também será apagado
-      const temOrigem = /\[ORIGEM:\s*MOV-\d{4}-\d+\]/i.test((p.entrada && p.entrada.detalhes) || '');
-      const aviso = (p.aberto
+      const aviso = p.aberto
         ? 'Excluir o processo ' + p.id + ' (' + p.eventos.length + ' eventos)?'
-        : 'Excluir o processo FINALIZADO ' + p.id + ' (' + p.eventos.length + ' eventos)?\nEsta ação apaga o histórico.')
-        + (temOrigem ? '\n⚠️ O agendamento de origem também será apagado.' : '');
+        : 'Excluir o processo FINALIZADO ' + p.id + ' (' + p.eventos.length + ' eventos)?\nEsta ação apaga o histórico.';
       if(!confirm(aviso)) return;
       btn.disabled = true;
       const r = await apiManut('removerProcesso', { id: p.id });
@@ -2071,7 +2076,7 @@ async function loadDataPreventiva(){
       var p = JSON.parse(raw);
       if(p && Array.isArray(p.viaturas) && (Date.now() - p.ts) < PREV_CACHE_TTL){
         PREV_VIATURAS = p.viaturas;
-        // ✅ FIX #7 — linha 'Cache · …' removida
+        upd.textContent = 'Cache · ' + new Date(p.ts).toLocaleTimeString('pt-BR');
         renderPreventiva();
       }
     }
@@ -2096,8 +2101,7 @@ function renderCardPreventiva(v){
     faixaLabel = 'Sem dados de km';
   } else {
     faixaValor = Math.abs(v.falta || 0);
-    // ✅ FIX #5 — "PASSOU" só quando falta < 0 (antes era <= 0, gerando "PASSOU 0 km")
-    faixaLabel = (v.falta < 0 ? 'PASSOU ' : 'FALTAM ') + faixaValor.toLocaleString('pt-BR') + ' km';
+    faixaLabel = (v.falta <= 0 ? 'PASSOU ' : 'FALTAM ') + faixaValor.toLocaleString('pt-BR') + ' km';
     faixaIcone = cor === 'vermelho' ? '🔴 ' : (cor === 'amarelo' ? '🟡 ' : '🟢 ');
   }
   var dataProx = v.proximaTroca || '';
@@ -2727,7 +2731,7 @@ function renderUsuarios(){
     const ativo = normalizeStr(u.ativo) === 'sim'; const perms = u.permissoes || {};
     const permsHtml = PERMISSOES_LISTA.map(p => { const on = perms[p.key] === true; return `<span class="perm-tag ${on?'on':''}">${on?'✓':'✕'} ${escapeHtml(p.label)}</span>`; }).join('');
     const classes = ['user-card']; classes.push(u.perfil === 'admin' ? 'admin' : 'view'); if(!ativo) classes.push('inativo');
-    const badges = [`<span class="user-badge ${u.perfil}">${u.perfil === 'admin' ? 'ADMIN' : 'VISUALIZAÇÃO'}</span>`,`<span class="user-badge ${ativo?'ativo':'inativo'}">${ativo ? 'ATIVO' : 'INATIVO'}</span>`];
+    const badges = [`<span class="user-badge ${escapeAttr(u.perfil)}">${u.perfil === 'admin' ? 'ADMIN' : 'VISUALIZAÇÃO'}</span>`,`<span class="user-badge ${ativo?'ativo':'inativo'}">${ativo ? 'ATIVO' : 'INATIVO'}</span>`];
     if(u.primeiroAcesso) badges.push(`<span class="user-badge primeiro">1º ACESSO PENDENTE</span>`);
     if(u.usuario === ROOT_LOGIN) badges.push(`<span class="user-badge admin">ROOT</span>`);
     const acoes = [];
@@ -2798,7 +2802,7 @@ function renderAuditoria(){
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// EXPORTAR CSV
+// EXPORTAR CSV (abre direto no Excel: separador ";" e acentos corretos)
 // ═══════════════════════════════════════════════════════════════════════════
 function _csvCelula(v){
   let s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
@@ -2831,13 +2835,19 @@ function exportarTabelasCsv(container, titulo, prefixoArquivo){
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// DADOS — cadastro mestre das viaturas
+// DADOS — cadastro mestre das viaturas (planilha "Banco de dados DEMAN")
 // ═══════════════════════════════════════════════════════════════════════════
 let DADOS_DATA = [];
 let DADOS_COLUNAS = [];
 let DADOS_SENSIVEIS_OCULTOS = false;
+let DADOS_CARREGADO_EM = 0;
+let DADOS_ERRO = '';
 let _dadosCarregando = false;
 let _dadosFiltros = { busca:'', situacao:'', tipo:'', proprietario:'', carga:'' };
+let _dadosOrdem = { chave:'', dir:1 };
+let _dadosVisiveis = [];            // linhas do filtro atual: o índice da ficha aponta para ESTA lista
+const DADOS_STALE_MS = 2 * 60 * 1000;
+const DADOS_ORDEM_PRINCIPAL = ['prefixo','situacao','tipo','placa','marca','modelo','anoModelo','carga','emprego','licenciamento'];
 
 async function loadDataDados(forcar){
   if(_dadosCarregando) return;
@@ -2847,12 +2857,16 @@ async function loadDataDados(forcar){
   try{
     const r = await apiDados('listarDados', { forcar: forcar === true });
     if(!r || !r.ok){
-      if(upd) upd.textContent = 'Falha: ' + ((r && r.error) || 'desconhecido');
+      DADOS_ERRO = (r && r.error) || 'Falha desconhecida.';
+      if(upd) upd.textContent = 'Falha ao atualizar';
+      if(activeView === 'dados') renderDados();
       return;
     }
+    DADOS_ERRO = '';
     DADOS_COLUNAS = r.colunas || [];
     DADOS_DATA = r.linhas || [];
     DADOS_SENSIVEIS_OCULTOS = r.sensiveisOcultos === true;
+    DADOS_CARREGADO_EM = Date.now();
     if(upd){
       upd.textContent = 'Atualizado em ' + new Date().toLocaleTimeString('pt-BR') +
         (r.total ? ' · ' + r.total + ' registro(s)' : '') +
@@ -2861,7 +2875,9 @@ async function loadDataDados(forcar){
     _dadosAtualizarSelects();
     if(activeView === 'dados') renderDados();
   }catch(e){
-    if(upd) upd.textContent = 'Erro: ' + (e.message || e);
+    DADOS_ERRO = e.message || String(e);
+    if(upd) upd.textContent = 'Erro: ' + DADOS_ERRO;
+    if(activeView === 'dados') renderDados();
   }finally{
     _dadosCarregando = false;
   }
@@ -2898,14 +2914,26 @@ function _dadosFiltrar(){
     if(_dadosFiltros.carga && _dadosValor(l, 'carga') !== _dadosFiltros.carga) return false;
     if(q){
       const alvo = normalizeStr([
-        _dadosValor(l, 'prefixo'), _dadosValor(l, 'placa'),
-        _dadosValor(l, 'placaSeguranca'), _dadosValor(l, 'marca'),
-        _dadosValor(l, 'modelo'), _dadosValor(l, 'tipo'),
+        _dadosValor(l, 'prefixo'), _dadosValor(l, 'placa'), _dadosValor(l, 'placaSeguranca'),
+        _dadosValor(l, 'marca'), _dadosValor(l, 'modelo'), _dadosValor(l, 'tipo'),
         _dadosValor(l, 'situacao'), _dadosValor(l, 'carga')
       ].join(' '));
       if(alvo.indexOf(q) === -1) return false;
     }
     return true;
+  });
+}
+// Ordena pela coluna escolhida (clique no título); vazios ficam sempre no fim.
+function _dadosOrdenar(linhas){
+  const k = _dadosOrdem.chave; if(!k) return linhas;
+  const idx = _dadosColunaIdx(k); if(idx === -1) return linhas;
+  const dir = _dadosOrdem.dir;
+  return linhas.slice().sort((a, b) => {
+    const va = a[idx] || '', vb = b[idx] || '';
+    if(!va && !vb) return 0;
+    if(!va) return 1;
+    if(!vb) return -1;
+    return va.localeCompare(vb, 'pt-BR', { numeric:true, sensitivity:'base' }) * dir;
   });
 }
 function _dadosClasseSituacao(s){
@@ -2917,9 +2945,14 @@ function _dadosClasseSituacao(s){
   if(n.indexOf('operant') !== -1 || n.indexOf('ativ') !== -1) return 'ativa';
   return 'neutra';
 }
+// Colunas da tabela: as "principais", em ordem útil (prefixo primeiro). Colunas sensíveis NUNCA entram na tabela.
 function _dadosColunasPrincipais(){
   const out = [];
-  DADOS_COLUNAS.forEach((c, i) => { if(c.principal === true) out.push({ c, i }); });
+  DADOS_COLUNAS.forEach((c, i) => { if(c.principal === true && !c.sensivel) out.push({ c, i }); });
+  out.sort((a, b) => {
+    const ia = DADOS_ORDEM_PRINCIPAL.indexOf(a.c.chave), ib = DADOS_ORDEM_PRINCIPAL.indexOf(b.c.chave);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.i - b.i;
+  });
   return out;
 }
 function renderDadosSummary(){
@@ -2929,13 +2962,12 @@ function renderDadosSummary(){
     const s = _dadosValor(l, 'situacao') || '(vazio)';
     porSit[s] = (porSit[s] || 0) + 1;
   });
-  const top = Object.keys(porSit).sort((a,b) => porSit[b] - porSit[a]).slice(0, 5);
+  const top = Object.keys(porSit).sort((a, b) => porSit[b] - porSit[a]).slice(0, 5);
   let html = '<div class="summary-card total' + (_dadosFiltros.situacao === '' ? ' active-filter' : '') +
     '" data-dados-sit=""><div class="label">Total</div><div class="value">' + total + '</div></div>';
   top.forEach(s => {
     const ativo = _dadosFiltros.situacao === s ? ' active-filter' : '';
-    const cls = 'dados-sit-' + _dadosClasseSituacao(s);
-    html += '<div class="summary-card ' + cls + ativo + '" data-dados-sit="' + escapeAttr(s) + '">' +
+    html += '<div class="summary-card dados-sit-' + _dadosClasseSituacao(s) + ativo + '" data-dados-sit="' + escapeAttr(s) + '">' +
       '<div class="label">' + escapeHtml(s) + '</div><div class="value">' + porSit[s] + '</div></div>';
   });
   $('dadosSummary').innerHTML = html;
@@ -2949,29 +2981,54 @@ function renderDadosSummary(){
   });
 }
 function renderDadosTable(){
-  const dados = _dadosFiltrar();
-  const cols = _dadosColunasPrincipais();
-  if(dados.length === 0){
-    $('dadosContent').innerHTML = '<div class="empty">Nenhum registro encontrado.</div>';
+  const box = $('dadosContent');
+  if(DADOS_ERRO && !DADOS_DATA.length){
+    box.innerHTML = '<div class="dados-erro"><b>Não foi possível carregar o cadastro.</b><br>' + escapeHtml(DADOS_ERRO) +
+      '<br><button class="btn" id="dadosTentarDeNovo">Tentar de novo</button></div>';
+    const b = $('dadosTentarDeNovo'); if(b) b.addEventListener('click', () => loadDataDados(true));
     return;
   }
-  const th = cols.map(x => '<th>' + escapeHtml(x.c.rotulo) + '</th>').join('') + '<th></th>';
-  // ✅ FIX #2 — usa o índice ORIGINAL em DADOS_DATA (não o índice filtrado)
-  const tbody = dados.map(l => {
-    const i = DADOS_DATA.indexOf(l);
+  if(!DADOS_DATA.length){
+    box.innerHTML = '<div class="empty">' + (_dadosCarregando ? 'Carregando…' : 'Nenhum registro.') + '</div>';
+    return;
+  }
+  _dadosVisiveis = _dadosOrdenar(_dadosFiltrar());
+  if(_dadosVisiveis.length === 0){
+    box.innerHTML = '<div class="empty">Nenhum registro encontrado.</div>';
+    return;
+  }
+  const cols = _dadosColunasPrincipais();
+  const th = cols.map(x => {
+    const ativa = _dadosOrdem.chave === x.c.chave;
+    const seta = ativa ? (_dadosOrdem.dir === 1 ? ' ▲' : ' ▼') : '';
+    return '<th class="dados-th-ord" data-ordem="' + escapeAttr(x.c.chave) + '" title="Clique para ordenar">' + escapeHtml(x.c.rotulo) + seta + '</th>';
+  }).join('') + '<th></th>';
+  const tbody = _dadosVisiveis.map((l, i) => {
     const tds = cols.map(x => {
       const v = _dadosValor(l, x.c.chave);
       if(x.c.chave === 'situacao' || x.c.chave === 'carga'){
         return '<td><span class="dados-pill ' + _dadosClasseSituacao(v) + '">' + escapeHtml(v || '—') + '</span></td>';
       }
       if(x.c.chave === 'prefixo') return '<td class="dados-prefixo">' + escapeHtml(v || '—') + '</td>';
+      // Licenciamento mistura o ano (2025) com avisos do órgão ("SEM DOCUMENTAÇÃO"): os avisos ficam em destaque
+      if(x.c.chave === 'licenciamento' && v && !/^\d{4}$/.test(v)) return '<td><span class="dados-pill manutencao" title="Pendência ou observação de licenciamento">' + escapeHtml(v) + '</span></td>';
       return '<td>' + escapeHtml(v || '—') + '</td>';
     }).join('');
     return '<tr data-dados-idx="' + i + '" class="dados-row">' + tds +
       '<td class="dados-acoes"><button class="dados-ficha-btn" data-dados-idx="' + i + '" title="Ver ficha completa">📋</button></td></tr>';
   }).join('');
-  $('dadosContent').innerHTML =
+  box.innerHTML =
+    '<div class="dados-contagem">Exibindo <b>' + _dadosVisiveis.length + '</b> de ' + DADOS_DATA.length + ' · clique no título para ordenar · clique na linha para abrir a ficha</div>' +
     '<div class="dados-table-wrap"><table class="dados-table"><thead><tr>' + th + '</tr></thead><tbody>' + tbody + '</tbody></table></div>';
+  document.querySelectorAll('#dadosContent th[data-ordem]').forEach(h => {
+    h.addEventListener('click', () => {
+      const k = h.dataset.ordem;
+      if(_dadosOrdem.chave !== k) _dadosOrdem = { chave:k, dir:1 };
+      else if(_dadosOrdem.dir === 1) _dadosOrdem = { chave:k, dir:-1 };
+      else _dadosOrdem = { chave:'', dir:1 };
+      renderDadosTable();
+    });
+  });
   document.querySelectorAll('#dadosContent .dados-ficha-btn').forEach(btn => {
     btn.addEventListener('click', e => { e.stopPropagation(); abrirDadosFicha(Number(btn.dataset.dadosIdx)); });
   });
@@ -2989,38 +3046,99 @@ function renderDados(){
     clearBtn.style.display = tem ? 'inline-block' : 'none';
   }
 }
+// Cruza a viatura do cadastro com o resto do painel (só o que o usuário pode ver e que já foi carregado)
+function _dadosFichaPainel(linha){
+  const pfx = normalizarPrefixoManut(_dadosValor(linha, 'prefixo'));
+  if(!pfx) return [];
+  const itens = [];
+  if(temPermissao('ver_viaturas')){
+    const v = VIATURAS.find(x => normalizarPrefixoManut(x.prefixo) === pfx);
+    if(v){
+      const txt = v.origem === 'baixada' ? 'Baixada' + (v.motivo ? ' · ' + v.motivo : '')
+                : v.origem === 'reserva' ? 'Reserva (DEMAN)' : 'Ativa' + (v.gbm ? ' · ' + v.gbm : '');
+      itens.push({ rotulo:'Situação no painel', valor:txt });
+    }
+  }
+  if(temPermissao('ver_manutencao') && MANUT_EVENTOS.length){
+    const abertos = Object.values(agruparPorProcesso()).filter(g => g.aberto && g.tipo === TIPO_VIATURA && normalizarPrefixoManut(g.viatura) === pfx);
+    itens.push({ rotulo:'Processos de manutenção abertos', valor: abertos.length ? abertos.length + ' (' + abertos.map(g => g.id).join(', ') + ')' : 'nenhum' });
+    const dp = MANUT_DIAS_PARADA[pfx];
+    if(dp && dp.total > 0) itens.push({ rotulo:'Dias baixada/manutenção (acumulado)', valor: dp.total + 'd' + (dp.parada ? ' · parada desde ' + dp.desde : '') });
+  }
+  if(temPermissao('ver_preventiva') && PREV_VIATURAS.length){
+    const p = PREV_VIATURAS.find(x => normalizarPrefixoManut(x.prefixo) === pfx);
+    if(p){
+      itens.push({ rotulo:'KM atual / próxima troca', valor: fmtKm(p.kmAtual) + ' / ' + fmtKm(p.kmProxima) });
+      const lbl = { vermelho:'🔴 Atrasada', amarelo:'🟡 Próxima', verde:'🟢 Em dia' }[p.statusOleo];
+      if(lbl) itens.push({ rotulo:'Troca de óleo', valor:lbl });
+    }
+  }
+  return itens;
+}
 function abrirDadosFicha(idx){
-  const linha = DADOS_DATA[idx];
+  const linha = _dadosVisiveis[idx];            // índice da lista FILTRADA (e não da lista completa)
   if(!linha) return;
   const prefixo = _dadosValor(linha, 'prefixo') || 'Viatura';
   const blocos = [
     { titulo:'Identificação', chaves:['situacao','prefixo','tipo','placa','placaSeguranca','chassi','renavam','codigoSeguranca'] },
     { titulo:'Características', chaves:['marca','modelo','anoModelo','cor','combustivel','emprego','locomocao'] },
     { titulo:'Lotação', chaves:['carga'] },
-    { titulo:'Propriedade e aquisição', chaves:['formaAquisicao','proprietario','fornecedor','cnpj','nf','dataAquisicao','fimAtividade','patrimonio'] },
+    { titulo:'Propriedade e aquisição', chaves:['formaAquisicao','proprietario','fornecedor','cnpj','nf','dataAquisicao','fimAtividade','patrimonio','convenio'] },
     { titulo:'Documentação', chaves:['licenciamento','crlv','termoEntrega'] }
   ];
+  const conhecidas = new Set();
+  blocos.forEach(b => b.chaves.forEach(k => conhecidas.add(k)));
   let html = '<div class="dados-ficha-header"><h2>' + escapeHtml(prefixo) + '</h2>' +
-    '<button class="btn ghost" id="dadosFichaClose" title="Fechar">✕</button></div>';
-  html += '<div class="dados-ficha-body">';
-  blocos.forEach(b => {
-    const itens = b.chaves.map(k => {
-      const col = DADOS_COLUNAS.find(c => c.chave === k);
-      return col ? { rotulo: col.rotulo, valor: _dadosValor(linha, k) } : null;
-    }).filter(x => x);
-    if(itens.length === 0) return;
-    html += '<div class="dados-ficha-bloco"><h3>' + escapeHtml(b.titulo) + '</h3>';
+    '<button class="btn ghost" id="dadosFichaClose" title="Fechar">✕</button></div><div class="dados-ficha-body">';
+  const renderBloco = (titulo, itens, extra) => {
+    if(!itens.length) return;
+    html += '<div class="dados-ficha-bloco' + (extra ? ' ' + extra : '') + '"><h3>' + escapeHtml(titulo) + '</h3>';
     itens.forEach(it => {
       html += '<div class="dados-ficha-row"><span>' + escapeHtml(it.rotulo) + '</span><b>' + escapeHtml(it.valor || '—') + '</b></div>';
     });
     html += '</div>';
+  };
+  blocos.forEach((b, n) => {
+    renderBloco(b.titulo, b.chaves.map(k => {
+      const col = DADOS_COLUNAS.find(c => c.chave === k);
+      return col ? { rotulo: col.rotulo, valor: _dadosValor(linha, k) } : null;
+    }).filter(Boolean));
+    if(n === 0) renderBloco('No painel', _dadosFichaPainel(linha), 'painel');      // logo após a identificação
   });
+  // colunas novas da planilha (ainda sem bloco): aparecem em "Outras informações"
+  renderBloco('Outras informações', DADOS_COLUNAS.filter(c => !conhecidas.has(c.chave)).map(c => ({ rotulo: c.rotulo, valor: _dadosValor(linha, c.chave) })));
   html += '</div>';
   $('dadosFichaModalBody').innerHTML = html;
   $('dadosFichaModal').style.display = 'flex';
   $('dadosFichaClose').onclick = fecharDadosFicha;
 }
 function fecharDadosFicha(){ $('dadosFichaModal').style.display = 'none'; }
+
+// Exportar CSV: TODAS as colunas que você recebeu (sensíveis só para administradores), respeitando filtros e ordem.
+function _csvCelulaDados(v){
+  const s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+  if(/^\d+$/.test(s) && (s.charAt(0) === '0' || s.length >= 12)) return '="' + s + '"';   // Excel: preserva zeros à esquerda e números longos
+  return _csvCelula(s);
+}
+function exportarDadosCsv(){
+  if(!DADOS_DATA.length){ alert('Não há dados para exportar.'); return; }
+  const linhas = _dadosOrdenar(_dadosFiltrar());
+  if(!linhas.length){ alert('Nenhum registro no filtro atual.'); return; }
+  if(DADOS_COLUNAS.some(c => c.sensivel) &&
+     !confirm('O arquivo incluirá dados sensíveis (chassi, renavam, código de segurança, CNPJ).\nGuarde-o com cuidado.\n\nContinuar?')) return;
+  const tabela = [
+    ['Relatório', 'Cadastro de Viaturas'],
+    ['Emitido em', new Date().toLocaleString('pt-BR')],
+    ['Registros', String(linhas.length)],
+    [],
+    DADOS_COLUNAS.map(c => c.rotulo)
+  ].concat(linhas);
+  const csv = '\uFEFF' + tabela.map(l => l.map(_csvCelulaDados).join(';')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'Dados_Viaturas_' + _dataArquivo() + '.csv';
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1500);
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // POLLING + VISIBILITY
@@ -3114,10 +3232,10 @@ $('usersClearFilterBtn').addEventListener('click', () => {
 
 const afStageSel = $('af-stage'); afStageSel.innerHTML = STAGES.map(s=>`<option value="${s.key}">${s.label}</option>`).join('');
 $('osSearch').addEventListener('input', debounce(() => renderOS(), 180));
-$('clearFilterBtn').addEventListener('click', () => {
-  activeStatusFilter = null;
+$('clearFilterBtn').addEventListener('click', () => { 
+  activeStatusFilter = null; 
   $('osSearch').value = '';
-  renderOS();
+  renderOS(); 
 });
 $('addBtn').addEventListener('click', () => { if(!temPermissao('os_criar')){ alert('Sem permissão.'); return; } $('addForm').classList.toggle('open'); });
 $('af-cancel').addEventListener('click', () => $('addForm').classList.remove('open'));
@@ -3177,10 +3295,10 @@ $('reportClose').addEventListener('click', () => _fecharReportModal('reportModal
 $('reportModal').addEventListener('click', e => { if(e.target.id === 'reportModal') _fecharReportModal('reportModal'); });
 
 $('viatSearch').addEventListener('input', debounce(() => renderViaturas(), 180));
-$('viatClearFilterBtn').addEventListener('click', () => {
-  activeFilter = 'todas';
+$('viatClearFilterBtn').addEventListener('click', () => { 
+  activeFilter = 'todas'; 
   $('viatSearch').value = '';
-  renderViaturas();
+  renderViaturas(); 
 });
 $('prevSearch').addEventListener('input', debounce(renderPreventiva, 180));
 $('prevFiltroSituacao').addEventListener('change', e => { PREV_FILTRO_SITUACAO = e.target.value; renderPreventiva(); });
@@ -3211,7 +3329,7 @@ $('dadosClearFilterBtn').addEventListener('click', () => {
   renderDados();
 });
 $('dadosAtualizarBtn').addEventListener('click', () => loadDataDados(true));
-$('dadosCsv').addEventListener('click', () => exportarTabelasCsv($('dadosContent'), 'Cadastro de Viaturas', 'Dados_Viaturas'));
+$('dadosCsv').addEventListener('click', exportarDadosCsv);
 $('dadosFichaModal').addEventListener('click', e => { if(e.target.id === 'dadosFichaModal') fecharDadosFicha(); });
 
 $('multiProcessosClose').addEventListener('click', () => $('multiProcessosModal').style.display = 'none');
@@ -3336,7 +3454,6 @@ function startApp(){
   if(carregarCache() && temPermissao('ver_viaturas')){ renderViaturas(); }
   if(temPermissao('ver_os')) loadDataOS();
   if(temPermissao('ver_viaturas')) loadDataViaturas();
-  if(temPermissao('ver_viaturas')) loadDataDados();
   if(temPermissao('ver_manutencao')) loadDataManut();
   if(temPermissao('ver_preventiva')){
     loadDataPreventiva();
@@ -3499,7 +3616,7 @@ async function salvarCriarManut(){
       ['Local', local || '—'],
       ['Entrada', payload.entrada]
     ];
-    if(payload.processosAbertosAntes) resumo.push(['Paralelos', payload.processosAbertosAntes + ' processo(s) já aberto(s)']);
+    if(r.processosAbertosAntes) resumo.push(['Paralelos', r.processosAbertosAntes + ' processo(s) já aberto(s)']);
     if(solicitante) resumo.push(['Solicitante', solicitante]);
     resumo.push(['Informante', informante]);
     const mensagem = procCriado ? montarMensagemEntrada(procCriado) : '';
@@ -3591,10 +3708,7 @@ function agoraDatetimeLocal(){
 
 function showManutTab(name){
   if(name !== 'registros' && name !== 'novo') return;
-  if(name === 'novo' && !temPermissao('manut_criar')){
-    alert('Você não tem permissão para criar processos.\nPeça ao administrador a permissão "Criar processo" (manut_criar) ou "Editar movimentação".');
-    name = 'registros';
-  }
+  if(name === 'novo' && !temPermissao('manut_criar')) name = 'registros';
   activeManutTab = name;
   document.querySelectorAll('#sidebarSubMov .sidebar-sublink').forEach(b => b.classList.toggle('active', b.dataset.manutTab === name));
   $('manutPanel-registros').classList.toggle('active', name === 'registros');
@@ -3707,18 +3821,18 @@ async function salvarEventoManut(){
   const procId = processoAtual.id;
   let r;
   try {
-    r = await apiManut('adicionarEvento', {
-      id: procId,
-      evento: tipo,
-      tipo: tipo,
-      tipoEvento: tipo,
-      data: data,
-      dataEvento: data,
-      status,
-      local,
-      solicitante,
-      informante,
-      detalhes
+    r = await apiManut('adicionarEvento', { 
+      id: procId, 
+      evento: tipo, 
+      tipo: tipo, 
+      tipoEvento: tipo, 
+      data: data, 
+      dataEvento: data, 
+      status, 
+      local, 
+      solicitante, 
+      informante, 
+      detalhes 
     });
   } catch(e){
     err.textContent = 'Erro inesperado: ' + (e.message || e);
