@@ -7,7 +7,7 @@ const AMBIENTES = {
   producao: {
     os:         'https://script.google.com/macros/s/AKfycbzMVSQtq7RSHFRnzRPFQgV-_YQ-TCWId3XrXiynaZ6gajqwKhaMZxe7ISRqAM8PTqyP3g/exec',
     viaturas:   'https://script.google.com/macros/s/AKfycbzTBLYK1DGYKjndJZYt2mm03aLiuwyamzc4s2dDsYY_YJpj3fh0CaptQGG1hMReJhqG/exec',
-    dados:      'https://script.google.com/macros/s/AKfycbzQrwe0n1yPR4VJka5oCrMH6jkRT6AxPm-4mvS2vD34g-i_RXu6nofFTJ40ODw3AWE_yQ/exec',
+    dados:      'https://script.google.com/macros/s/AKfycbwPwK3HhXk1iajVzobfeLivElgRtLIyw1Mrez3tdQn9tvsC8KEoeEspzAuzI8TQm7cs/exec',
     manut:      'https://script.google.com/macros/s/AKfycbySCsyvti0wJQdkt1IxoSBOmi3sHpFF6uPwOF9smssIihF7rb3GFlpFXfjh7EN2gf8m/exec',
     preventiva: 'https://script.google.com/macros/s/AKfycbzmZzTwytFmLHQLS0v3k6w9JluLS7sQ91sOnuxK-3BDSuBTOe5kEHsx1XMXcUCcdiPnFA/exec'
   },
@@ -29,7 +29,7 @@ const VIATURAS_APPS_SCRIPT_URL   = AMBIENTES[AMBIENTE].viaturas;
 const DADOS_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].dados;
 const MANUT_APPS_SCRIPT_URL      = AMBIENTES[AMBIENTE].manut;
 const PREVENTIVA_APPS_SCRIPT_URL = AMBIENTES[AMBIENTE].preventiva;
-const APP_VERSAO = '7.12';   // mantenha igual à VERSAO do sw.js
+const APP_VERSAO = '7.13';   // mantenha igual à VERSAO do sw.js
 const STORAGE_KEY_OS    = 'deman_data_os_v1';
 const POLLING_INTERVAL  = 180000;
 const ROOT_LOGIN        = 'deman';
