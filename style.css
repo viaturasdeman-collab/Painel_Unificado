@@ -724,6 +724,18 @@ footer.page-footer{text-align:center;color:var(--text-faint);font-size:11px;marg
 .summary-card.dados-sit-descarga::before{background:var(--azul);}
 .summary-card.dados-sit-neutra::before{background:var(--text-faint);}
 
+/* ─── DADOS — complementos ─── */
+.dados-table-wrap{max-height:calc(100vh - 300px);overflow:auto;}
+.dados-table th{position:sticky;top:0;z-index:2;}
+.dados-th-ord{cursor:pointer;user-select:none;-webkit-user-select:none;}
+.dados-th-ord:hover{color:var(--text);}
+.dados-contagem{font-size:11px;color:var(--text-faint);margin:0 0 8px;font-family:'IBM Plex Mono',monospace;}
+.dados-contagem b{color:var(--amber);}
+.dados-erro{background:rgba(239,83,80,.08);border:1px solid rgba(239,83,80,.4);border-radius:10px;padding:18px 20px;text-align:center;color:var(--text);font-size:13px;line-height:1.6;}
+.dados-erro .btn{margin-top:10px;}
+.dados-ficha-bloco.painel{border-color:rgba(0,171,251,.45);background:linear-gradient(135deg,rgba(0,171,251,.07),var(--surface-2));}
+.dados-ficha-bloco.painel h3{color:var(--azul);}
+
 /* ─── IMPRESSÃO / PDF — A4 RETRATO ───────────────────────────────────────── */
 @page{ size: A4 portrait; margin: 10mm; }
 
