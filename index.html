@@ -23,7 +23,7 @@
 <link rel="preload" href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" as="style" onload="this.rel='stylesheet'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" defer></script>
-<link rel="stylesheet" href="style.css?v=7.11">
+<link rel="stylesheet" href="style.css?v=7.12">
 </head>
 <body>
 
@@ -65,6 +65,7 @@
   <aside class="sidebar" id="sidebar">
     <nav class="sidebar-nav" id="sidebarNav">
       <button class="sidebar-link" data-view="home"><span class="icon">🏠</span><span class="label">Início</span></button>
+      <button class="sidebar-link" data-view="dados" data-perm="ver_viaturas"><span class="icon">🗂️</span><span class="label">Dados</span></button>
       <button class="sidebar-link" data-view="os" data-perm="ver_os"><span class="icon">📋</span><span class="label">OS-BAMEX</span></button>
       <button class="sidebar-link" data-view="viaturas" data-perm="ver_viaturas"><span class="icon">🚗</span><span class="label">Viaturas</span></button>
       <div class="sidebar-group" id="sidebarPrevGroup" data-perm="ver_preventiva">
@@ -82,7 +83,6 @@
           <button class="sidebar-sublink" data-manut-tab="novo" data-perm="manut_criar"><span class="icon">📝</span><span class="label">Nova entrada</span></button>
         </div>
       </div>
-      <button class="sidebar-link" data-view="dados" data-perm="ver_viaturas"><span class="icon">📊</span><span class="label">Dados</span></button>
       <button class="sidebar-link" data-view="usuarios" id="sidebarUsuariosBtn"><span class="icon">👥</span><span class="label">Usuários</span></button>
       <button class="sidebar-link" data-view="auditoria" data-perm="admin_usuarios" id="sidebarAuditoriaBtn"><span class="icon">🧾</span><span class="label">Auditoria</span></button>
     </nav>
@@ -418,6 +418,7 @@
           </div>
           <p id="mm-error" class="modal-error"></p>
           <div class="inline-form-actions">
+            <button class="btn danger" id="mm-delete" style="display:none;">Excluir processo</button>
             <div style="display:flex;gap:8px;margin-left:auto;flex-wrap:wrap;">
               <button class="btn ghost" id="mm-cancel">Cancelar</button>
               <button class="btn primary" id="mm-save">Salvar</button>
@@ -825,7 +826,7 @@
   <div class="modal-box wide" id="dadosFichaModalBody"></div>
 </div>
 
-<script src="app.js?v=7.11"></script>
-<script src="pwa.js?v=7.11" defer></script>
+<script src="app.js?v=7.12"></script>
+<script src="pwa.js?v=7.12" defer></script>
 </body>
 </html>
